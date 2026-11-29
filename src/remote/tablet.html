@@ -67,6 +67,10 @@
   .big { font-size: 46px; font-weight: 800; color: var(--accent); margin: 6px 0; }
   .muted { color: var(--muted); }
   .err { color: var(--bad); font-weight: 600; }
+  .say { flex-shrink: 0; width: 40px; height: 40px; margin-top: -3px; display: grid; place-items: center; border-radius: 12px; border: 2px solid var(--line-2); background: #fff; color: var(--accent); }
+  .say svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .say.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .hint { margin-top: 10px; font-size: 14px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -107,6 +111,61 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return el;
 }
+// ---- czytanie na głos (głos przeglądarki tabletu) ----
+const TTS = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+let ttsTok = 0;
+const dot = (s) => { s = String(s == null ? "" : s).trim(); return !s ? "" : /[.?!:…]$/.test(s) ? s : s + "."; };
+function hush() {
+  ttsTok++;
+  try { speechSynthesis.cancel(); } catch (e) {}
+  document.querySelectorAll(".say.on").forEach((b) => b.classList.remove("on"));
+}
+function say(text) {
+  hush();
+  if (!TTS) return Promise.resolve(false);
+  const tok = ++ttsTok;
+  const parts = String(text).replace(/\s+/g, " ").match(/[^.!?…;:]+[.!?…;:]*\s*/g) || [String(text)];
+  let voice = null;
+  try { voice = speechSynthesis.getVoices().find((v) => /^pl([-_]|$)/i.test(v.lang)) || null; } catch (e) {}
+  return new Promise((resolve) => {
+    let k = 0;
+    const next = () => {
+      if (tok !== ttsTok) return resolve(false);
+      if (k >= parts.length) return resolve(true);
+      const u = new SpeechSynthesisUtterance(parts[k++]);
+      u.lang = voice ? voice.lang : "pl-PL";
+      if (voice) u.voice = voice;
+      u.onend = next;
+      u.onerror = next;
+      speechSynthesis.speak(u);
+    };
+    next();
+  });
+}
+function spokenTask(q, n) {
+  const blank = (s) => String(s || "").replace(/_{3,}|…{2,}/g, " … luka … ");
+  let t = "Zadanie " + n + ". " + dot(blank(q.question)) + " ";
+  if (q.format === "abc") t += q.options.map((o, k) => LETTERS[k] + ": " + dot(o)).join(" ");
+  else if (q.format === "tf") t += q.statements.map((s, k) => (k + 1) + ". " + dot(s)).join(" ");
+  else if (q.format === "match") t += q.left.map((l, k) => (k + 1) + ". " + dot(l)).join(" ") + " Do wyboru: " + q.right.map((r, j) => LETTERS[j] + ": " + dot(r)).join(" ");
+  else if (q.format === "gap") t += (q.bank ? "Wyrazy do wyboru: " + q.bank.join(", ") + ". " : "") + q.items.map((it, k) => (k + 1) + ". " + dot(it.before + " … luka … " + it.after)).join(" ");
+  return t;
+}
+function sayButton(q, n) {
+  if (!TTS) return null;
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  const p = document.createElementNS(NS, "path");
+  p.setAttribute("d", "M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13");
+  svg.append(p);
+  return h("button", { class: "say", title: "Przeczytaj na głos", "aria-label": "Przeczytaj zadanie na głos", onclick: (e) => {
+    const b = e.currentTarget;
+    if (b.classList.contains("on")) return hush();
+    say(spokenTask(q, n)).then(() => b.classList.remove("on"));
+    b.classList.add("on");
+  } }, svg);
+}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); if (v && v.answers) S = v; } catch (e) {} };
 const num = (x) => String(x).replace(".", ",");
@@ -136,7 +195,7 @@ function renderTask(q, n) {
   const done = Boolean(S.submitted);
   const a = S.answers[q.id];
   const box = h("section", { class: "q" },
-    h("div", { class: "q-head" }, h("span", { class: "num" }, n), h("div", { class: "q-text" }, q.question), markFor(q) || h("span", { class: "pts" }, q.points + " pkt")),
+    h("div", { class: "q-head" }, h("span", { class: "num" }, n), h("div", { class: "q-text" }, q.question), done ? null : sayButton(q, n), markFor(q) || h("span", { class: "pts" }, q.points + " pkt")),
     (q.figures || []).map((src) => h("img", { class: "fig", src, alt: "" }))
   );
   if (q.format === "abc") {
@@ -161,7 +220,7 @@ function renderTask(q, n) {
       h("input", { class: "gap", value: a && a[k] ? a[k] : "", disabled: done, autocomplete: "off", autocapitalize: "off", spellcheck: "false", oninput: (e) => setPart(q, k, e.target.value) }),
       it.after))));
   } else {
-    box.append(h("textarea", { placeholder: "Napisz odpowiedź…", disabled: done, oninput: (e) => setAns(q, e.target.value) }, a || ""));
+    box.append(h("textarea", { placeholder: "Napisz albo podyktuj odpowiedź (mikrofon na klawiaturze)…", disabled: done, oninput: (e) => setAns(q, e.target.value) }, a || ""));
   }
   return box;
 }
@@ -179,6 +238,7 @@ function tick() {
 }
 
 function render() {
+  hush();
   app.replaceChildren();
   if ((T.timeLimit || T.requireName) && !S.startedAt && !S.submitted) {
     const err = h("p", { class: "err" });
@@ -199,7 +259,10 @@ function render() {
   if (!S.startedAt) { S.startedAt = Date.now(); save(); }
   if (T.timeLimit && !S.submitted) app.append(h("div", { class: "timer", id: "timer" }, ""));
   const head = h("div", { class: "head" }, h("div", { class: "sub" }, T.subject || "Sprawdzian"), h("h1", {}, T.title),
-    h("input", { class: "name", placeholder: "Twoje imię", value: S.name, disabled: Boolean(S.submitted), oninput: (e) => { S.name = e.target.value; save(); } }));
+    h("input", { class: "name", placeholder: "Twoje imię", value: S.name, disabled: Boolean(S.submitted), oninput: (e) => { S.name = e.target.value; save(); } }),
+    !S.submitted && T.questions.some((q) => q.format === "open" || q.format === "gap")
+      ? h("div", { class: "hint" }, (TTS ? "Przycisk z głośnikiem czyta zadanie na głos. " : "") + "Odpowiedzi możesz też dyktować – dotknij mikrofonu na klawiaturze.")
+      : TTS && !S.submitted ? h("div", { class: "hint" }, "Przycisk z głośnikiem czyta zadanie na głos.") : null);
   app.append(head);
   if (S.submitted) app.append(resultCard());
   T.questions.forEach((q, i) => app.append(renderTask(q, i + 1)));
@@ -260,6 +323,10 @@ function startQuiz() {
       check: (i, a, ms) => post("check", { c: CID, i, a, ms }).then((j) => j.result),
       onFinish: () => post("submit", { c: CID, name: S.name }).then((j) => j.result || null),
       allowReplay: !T.requireName,
+      speak: TTS ? say : null,
+      hush,
+      readAloud: (() => { try { return localStorage.getItem("qz:read") === "1"; } catch (e) { return false; } })(),
+      onReadAloud: (on) => { try { localStorage.setItem("qz:read", on ? "1" : "0"); } catch (e) {} },
       onReplay: () => {
         CID = newCid();
         run();

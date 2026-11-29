@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, safeStorage, nativeTheme } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, safeStorage, nativeTheme, session } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
@@ -9,6 +9,7 @@ const codex = require("./engines/codex");
 const geminiFactory = require("./engines/gemini");
 const { buildGradePrompt, GRADE_SCHEMA, buildExplainPrompt, EXPLAIN_SCHEMA, buildCardsPrompt, CARDS_SCHEMA, buildPaperPrompt, PAPER_SCHEMA } = require("./engines/common");
 const remote = require("./remote");
+const speech = require("./speech");
 
 app.setName("Generator sprawdzianów");
 
@@ -236,6 +237,7 @@ const STORES = {
   profiles: jsonFile("profile.json", () => ({ profiles: [], active: null, activity: [] })),
   plans: jsonFile("plany.json", () => []),
   decks: jsonFile("fiszki.json", () => ({ decks: [], progress: {} })),
+  voice: jsonFile("glos.json", () => ({})),
 };
 ipcMain.handle("store:get", (_e, name) => (STORES[name] ? STORES[name].read() : null));
 ipcMain.handle("store:set", (_e, name, value) => {
@@ -311,6 +313,38 @@ ipcMain.handle("file:saveText", async (_e, { defaultName, ext, filterName, conte
   fs.writeFileSync(filePath, (ext === "csv" ? "﻿" : "") + content, "utf8");
   return { ok: true, filePath };
 });
+
+// ================== głos: rozpoznawanie mowy na tym komputerze ==================
+ipcMain.handle("voice:status", () => speech.status());
+ipcMain.handle("voice:download", (_e, model) => speech.download(model, (p) => send("voice:progress", p)));
+ipcMain.handle("voice:cancel", () => speech.cancelDownload());
+ipcMain.handle("voice:remove", () => {
+  speech.remove();
+  return speech.status();
+});
+ipcMain.handle("voice:warm", (_e, model) => speech.warm(model));
+ipcMain.handle("voice:transcribe", async (_e, req) => {
+  try {
+    return { ok: true, ...(await speech.transcribe(req || {})) };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+});
+
+// Uprawnienia stron programu: tylko mikrofon (bez kamery) i zapis do schowka – reszta zablokowana.
+const ownPage = (url) => /^file:\/\//i.test(String(url || ""));
+function setupPermissions() {
+  const ses = session.defaultSession;
+  ses.setPermissionRequestHandler((wc, permission, cb, details) => {
+    const url = (details && details.requestingUrl) || (wc && wc.getURL());
+    if (permission === "media") return cb(ownPage(url) && (details.mediaTypes || []).every((t) => t === "audio"));
+    cb(ownPage(url) && ["clipboard-sanitized-write", "fullscreen"].includes(permission));
+  });
+  ses.setPermissionCheckHandler((_wc, permission, origin, details) => {
+    if (permission === "media") return ownPage(origin || (details && details.requestingUrl)) && (!details || !details.mediaType || details.mediaType === "audio");
+    return ownPage(origin || (details && details.requestingUrl)) && ["clipboard-sanitized-write", "fullscreen"].includes(permission);
+  });
+}
 
 // ================== okno ==================
 let win;
@@ -432,11 +466,13 @@ function buildMenu() {
         { label: "Nauka: plan i fiszki…", accelerator: "CmdOrCtrl+L", click: act("learn") },
         { type: "separator" },
         { label: "Quiz-gra z tego sprawdzianu", accelerator: "CmdOrCtrl+J", enabled: hasTest, click: act("quiz") },
+        { label: "Odpytywanie na głos", accelerator: "CmdOrCtrl+U", enabled: hasTest, click: act("voice") },
         { label: "Sprawdź kartkę ze zdjęcia…", accelerator: "CmdOrCtrl+K", enabled: hasTest, click: act("paper") },
         { label: "Grupa B sprawdzianu…", enabled: hasTest, click: act("groupB") },
         { label: "Rozwiąż na tablecie lub telefonie…", accelerator: "CmdOrCtrl+T", enabled: hasTest, click: act("tablet") },
         { label: "Tryb klasy – wiele tabletów…", enabled: hasTest, click: act("class") },
         { type: "separator" },
+        { label: "Głos – czytanie i mikrofon…", click: act("voiceSetup") },
         { label: "Zmień hasło rodzica…", click: act("changePassword") },
         { type: "separator" },
         { label: "Otwórz folder biblioteki stron", click: () => shell.openPath((fs.mkdirSync(LIB_DIR(), { recursive: true }), LIB_DIR())) },
@@ -464,12 +500,15 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+app.on("will-quit", () => speech.stop());
+
 ipcMain.on("ui:state", (_e, s) => {
   uiState = { ...uiState, ...s };
   buildMenu();
 });
 
 app.whenReady().then(() => {
+  setupPermissions();
   applyTheme();
   createWindow();
   setupUpdater();
@@ -480,6 +519,7 @@ app.whenReady().then(() => {
 
 app.on("window-all-closed", () => {
   remote.stop();
+  speech.stop();
   queue.length = 0;
   for (const r of inflight.values()) r.ctl.abort();
   if (genCtl) genCtl.abort();

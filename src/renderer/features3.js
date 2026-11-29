@@ -764,7 +764,7 @@ function cardsTabHtml() {
       <p class="muted">AI wybierze najważniejsze pojęcia i definicje. Fiszki powtarzasz w odstępach – te, które sprawiają kłopot, wracają częściej, a opanowane rzadziej.</p>
       <label class="field-label">Z jakiego materiału?</label>${sourcePicker("cards-src")}
       <label class="field-label">Ile fiszek?</label><div class="segmented" id="cards-count"><button data-v="10">10</button><button data-v="15" class="active">15</button><button data-v="20">20</button><button data-v="25">25</button></div>
-      <div class="modal-actions">${list.length ? `<button class="btn ghost" data-deck="cancel">Anuluj</button>` : ""}<button class="btn primary" data-deck="create" ${planUi.busy ? "disabled" : ""}>${planUi.busy ? `<span class="spinner small"></span> AI przygotowuje fiszki…` : "✨ Przygotuj fiszki"}</button></div>
+      <div class="modal-actions">${list.length ? `<button class="btn ghost" data-deck="cancel">Anuluj</button>` : ""}<button class="btn primary" data-deck="create" ${planUi.busy ? "disabled" : ""}>${planUi.busy ? `<span class="spinner small"></span> AI przygotowuje fiszki…` : `<svg class="ico"><use href="#i-spark"/></svg> Przygotuj fiszki`}</button></div>
     </div>`;
   if (planUi.editDeck) {
     const d = decks.decks.find((x) => x.id === planUi.editDeck);

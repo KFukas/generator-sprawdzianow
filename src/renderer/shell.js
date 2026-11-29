@@ -10,6 +10,7 @@ $("#nav-profiles").addEventListener("click", () => openProfiles());
 const MENU_ACTIONS = {
   tablet: () => openTablet(),
   quiz: () => startQuiz(),
+  voice: () => startOral(),
   class: () => showClassView(),
   paper: () => openPaper(),
   groupb: () => openGroupB(),

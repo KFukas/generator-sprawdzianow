@@ -44,6 +44,8 @@
       <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 13.5a7 7 0 0 1 4 6.5"/></symbol>
       <symbol id="i-game" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r=".9"/><circle cx="18" cy="13.8" r=".9"/></symbol>
       <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
       <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 9 5 3-5 3z"/></symbol>
       <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17.5h0"/></symbol>
@@ -254,6 +256,7 @@
                     <div class="menu hidden" id="share-menu">
                       <button data-act="tablet"><svg><use href="#i-phone"/></svg><span><b>Na tablecie lub telefonie</b><small>kod QR w domowej sieci Wi-Fi</small></span><kbd>Ctrl+T</kbd></button>
                       <button data-act="quiz"><svg><use href="#i-game"/></svg><span><b>Quiz-gra</b><small>pytania na czas, punkty za szybkość</small></span><kbd>Ctrl+J</kbd></button>
+                      <button data-act="voice"><svg><use href="#i-mic"/></svg><span><b>Odpytywanie na głos</b><small>program czyta pytania, dziecko odpowiada mówiąc</small></span><kbd>Ctrl+U</kbd></button>
                       <button data-act="class"><svg><use href="#i-users"/></svg><span><b>Tryb klasy</b><small>wiele tabletów, wyniki na żywo</small></span></button>
                       <button data-act="paper"><svg><use href="#i-camera"/></svg><span><b>Sprawdź kartkę ze zdjęcia</b><small>AI odczyta rozwiązany wydruk</small></span><kbd>Ctrl+K</kbd></button>
                     </div>
@@ -484,6 +487,16 @@
   <!-- ======== QUIZ-GRA I FISZKI (pełny ekran) ======== -->
   <div id="quiz-overlay" class="hidden no-print"></div>
   <div id="study-overlay" class="study-overlay hidden no-print"></div>
+  <div id="voice-overlay" class="study-overlay vx-overlay hidden no-print"></div>
+
+  <!-- ======== GŁOS: CZYTANIE I MIKROFON ======== -->
+  <div id="modal-voice" class="modal hidden no-print">
+    <div class="modal-box voice-box">
+      <h2>Głos – czytanie i mikrofon</h2>
+      <div id="voice-body"></div>
+      <div class="modal-actions"><button class="btn primary" id="btn-voice-close">Gotowe</button></div>
+    </div>
+  </div>
 
   <!-- ======== KADROWANIE ======== -->
   <div id="modal-crop" class="modal hidden no-print">
@@ -542,6 +555,7 @@
         <li><b>Drukuj / PDF</b> (Ctrl+P, Ctrl+E). Sprawdzian i klucz drukują się osobno; na końcu jest podsumowanie punktów i skala ocen.</li>
         <li><b>Rozwiąż</b> (Ctrl+3) – dziecko rozwiązuje na komputerze. Po zakończeniu: wynik, „Wyjaśnij moje błędy”, powtórka błędów, a po podaniu hasła – podpowiedź oceny zadań otwartych z AI.</li>
         <li><b>Rozwiąż inaczej</b> (przycisk nad kartką): na tablecie lub telefonie (Ctrl+T), quiz-gra (Ctrl+J), tryb klasy oraz sprawdzanie wydrukowanej kartki ze zdjęcia (Ctrl+K).</li>
+        <li><b>Odpytywanie na głos</b> (Ctrl+U, menu „Rozwiąż inaczej”) – program czyta pytania, a dziecko odpowiada mówiąc albo klikając; od razu słyszy, czy dobrze. W trybie „Rozwiąż” przy zadaniach są przyciski: głośnik (czyta zadanie) i mikrofon (odpowiedź głosem). Ustawienia: Narzędzia → Głos – czytanie i mikrofon. Rozpoznawanie mowy pobiera się raz i działa bez internetu.</li>
         <li><b>Nauka</b> (Ctrl+L) – plan nauki przed sprawdzianem (codzienna kartkówka i próbny sprawdzian) oraz fiszki z powtórkami.</li>
         <li><b>Biblioteka</b> (Ctrl+B) – każdy sprawdzian zapisuje się sam; wyszukiwanie po tytule, temacie, przedmiocie i treści pytań.</li>
         <li><b>Historia wyników</b> (Ctrl+H) – wszystkie podejścia z wykresem postępów i skutecznością w rodzajach zadań.</li>
@@ -562,6 +576,7 @@
   <script src="features2.js"></script>
   <script src="features3.js"></script>
   <script src="features4.js"></script>
+  <script src="voice.js"></script>
   <script src="shell.js"></script>
 </body>
 </html>

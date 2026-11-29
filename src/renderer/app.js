@@ -1633,12 +1633,13 @@ function renderSolveTask(q, i) {
         .map((g, k) => {
           const parts = String(g.text).split(BLANK);
           const val = a ? a[k] || "" : "";
-          const input = `<input class="s-gap" data-sinput="gap" data-idx="${k}" value="${esc(val)}" ${dis} autocomplete="off" spellcheck="false" />`;
+          const input = `<input class="s-gap" data-sinput="gap" data-idx="${k}" value="${esc(val)}" ${dis} autocomplete="off" spellcheck="false" />${typeof voiceMicButton === "function" ? voiceMicButton("gap", k) : ""}`;
           return `<li>${esc(parts[0])}${input}${esc(parts.slice(1).join(" "))} ${done ? mark(r.parts[k]) : ""}${rev ? `<span class="s-right">${esc(g.answer)}</span>` : ""}</li>`;
         })
         .join("")}</ol>`;
   } else {
     body = `<textarea class="s-open" data-sinput="open" rows="${Math.max(3, q.answer_lines)}" ${dis} placeholder="Napisz odpowiedź…">${esc(a || "")}</textarea>
+      ${typeof voiceMicButton === "function" ? voiceMicButton("open") : ""}
       ${rev ? `<div class="s-model"><b>Wzorcowa odpowiedź:</b> ${esc(q.model_answer)}</div>
         ${typeof aiSuggestionHtml === "function" ? aiSuggestionHtml(q) : ""}
         <div class="s-grade">Punkty za odpowiedź: <input type="number" class="s-pts" data-sinput="openpts" min="0" max="${q.points}" step="0.5" value="${Number.isFinite(state.solve.openPoints[q.id]) ? state.solve.openPoints[q.id] : ""}" /> / ${q.points}</div>` : ""}`;
@@ -1650,6 +1651,7 @@ function renderSolveTask(q, i) {
       <div class="q-row">
         <span class="q-num">${i + 1}.</span>
         <div class="q-text">${esc(q.question)} ${f === "abc" && done ? mark(r.parts[0]) : ""}</div>
+        ${typeof voiceTaskButton === "function" ? voiceTaskButton(q, i) : ""}
         ${status}
       </div>
       ${figs ? `<div class="q-figs">${figs}</div>` : ""}

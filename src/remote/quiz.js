@@ -100,6 +100,7 @@
     game: "M7 7h10a5 5 0 0 1 0 11H7A5 5 0 0 1 7 7zM7 11v3M5.5 12.5h3M16 11.5h.01M18 13.8h.01",
     star: "m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z",
     trophy: "M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8",
+    read: "M4 5h16v10H9l-5 4zM8 9h8M8 12h5",
   };
   function icon(name, cls) {
     const NS = "http://www.w3.org/2000/svg";
@@ -112,6 +113,16 @@
     return svg;
   }
   const fmt = (n) => Number(n || 0).toLocaleString("pl-PL");
+  const dot = (s) => {
+    s = String(s == null ? "" : s).trim();
+    return !s ? "" : /[.?!:…]$/.test(s) ? s : s + ".";
+  };
+  /** Tekst pytania do przeczytania na głos (luka = „luka”, odpowiedzi z literami). */
+  function spoken(it) {
+    const prompt = String(it.prompt || "").replace(/_{3,}|…{2,}/g, " … luka … ");
+    const opts = it.kind === "choice" ? (it.options || []).map((o, k) => `${LETTERS[k]}: ${dot(o)}`).join(" ") : "";
+    return `${it.sub ? dot(it.sub) + " " : ""}${dot(prompt)} ${opts}`.trim();
+  }
   const plural = (n, a, b, c) => (n === 1 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c);
 
   let audio = null;
@@ -137,7 +148,8 @@
   /**
    * Uruchamia grę w elemencie root.
    * o: { title, items (bez odpowiedzi), check(i, ans, ms) → Promise<wynik>, name, askName, requireName,
-   *      onStart(name), onFinish(summary) → Promise<{rank, of}>, allowReplay, onReplay(), onClose() }
+   *      onStart(name), onFinish(summary) → Promise<{rank, of}>, allowReplay, onReplay(), onClose(),
+   *      speak(text), hush(), readAloud, onReadAloud(on) – czytanie pytań na głos (opcjonalne) }
    */
   function mount(root, o) {
     const items = o.items || [];
@@ -146,11 +158,24 @@
     let name = o.name || "";
     let muted = false;
     let keys = null;
+    let readAloud = Boolean(o.speak && o.readAloud);
+    const hush = () => o.hush && o.hush();
+    const readNow = () => readAloud && o.speak && items[i] && root.querySelector(".qz-prompt") && o.speak(spoken(items[i]));
     root.classList.add("qz");
 
     const top = () =>
       h("div", { class: "qz-top" },
         h("div", { class: "qz-title" }, o.title || "Quiz"),
+        o.speak
+          ? h("button", { class: "qz-icon" + (readAloud ? " on" : ""), title: "Czytaj pytania na głos", "aria-pressed": String(readAloud), onclick: (e) => {
+              readAloud = !readAloud;
+              e.currentTarget.classList.toggle("on", readAloud);
+              e.currentTarget.setAttribute("aria-pressed", String(readAloud));
+              if (o.onReadAloud) o.onReadAloud(readAloud);
+              if (readAloud && !locked) readNow();
+              else hush();
+            } }, icon("read"))
+          : null,
         h("button", { class: "qz-icon", title: "Dźwięk", onclick: (e) => { muted = !muted; e.currentTarget.replaceChildren(icon(muted ? "mute" : "volume")); } }, icon(muted ? "mute" : "volume")),
         o.onClose ? h("button", { class: "qz-icon", title: "Zakończ quiz", onclick: () => o.onClose() }, icon("x")) : null);
 
@@ -232,6 +257,7 @@
         };
       }
       screen(hud(), bar, q, answers, h("div", { class: "qz-slot" }));
+      readNow();
       const limit = (it.limit || 20) * 1000;
       t0 = performance.now();
       requestAnimationFrame(() =>
@@ -248,6 +274,7 @@
       locked = true;
       keys = null;
       clearTimeout(timer);
+      hush();
       const ms = Math.round(performance.now() - t0);
       const fill = root.querySelector(".qz-timefill");
       if (fill) {
@@ -336,6 +363,7 @@
 
     return {
       destroy() {
+        hush();
         clearTimeout(timer);
         clearTimeout(advance);
         document.removeEventListener("keydown", onKey);
@@ -345,5 +373,5 @@
     };
   }
 
-  return { norm, isCorrect, points, multiplier, tally, mount };
+  return { norm, isCorrect, points, multiplier, tally, mount, spoken };
 });

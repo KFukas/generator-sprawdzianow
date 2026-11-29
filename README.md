@@ -14,6 +14,8 @@ Aplikacja dla rodziców i nauczycieli. Robisz telefonem zdjęcia stron podręczn
 - **Sprawdzanie kartki ze zdjęcia:** dziecko rozwiązuje wydrukowany sprawdzian, rodzic robi zdjęcie (albo skan PDF), a AI odczytuje zaznaczenia i pismo i proponuje punkty za zadania otwarte.
 - **„Wyjaśnij moje błędy”:** po rozwiązaniu AI tłumaczy dziecku każdą pomyłkę prostym językiem i podpowiada, co doczytać.
 - **Quiz-gra:** pytania po kolei na czas, punkty za szybkość i serie poprawnych odpowiedzi – na komputerze albo na tablecie.
+- **Odpytywanie na głos:** program czyta pytanie, dziecko odpowiada mówiąc (albo klikając) i od razu słyszy, czy dobrze. Rozpoznawanie mowy działa na komputerze, bez internetu – nagrania nigdzie nie trafiają.
+- **Czytanie zadań na głos i odpowiedzi głosem:** przy każdym zadaniu w trybie „Rozwiąż” jest głośnik (czyta zadanie z odpowiedziami) i mikrofon przy lukach i zadaniach otwartych. Na tablecie: głośnik przy zadaniach i dyktowanie z klawiatury.
 - **Tryb klasy:** wiele tabletów z jednym kodem QR, wyniki i ranking quizu na żywo, najczęstsze błędy klasy, zestawienie do Excela.
 - **Profile dzieci:** osobna historia, postęp fiszek, odznaki i seria dni nauki dla każdego dziecka.
 - **Plan nauki przed sprawdzianem:** wpisujesz datę sprawdzianu, a program codziennie przygotowuje krótką kartkówkę (z naciskiem na wcześniejsze błędy), a dzień przed – próbny sprawdzian.
@@ -36,7 +38,7 @@ Program działa w systemie Windows, a cały interfejs jest po polsku: spokojny, 
 ![Kartkówka z zadaniem ABC i ilustracją](docs/screenshots/01-sprawdzian.png)
 
 <details>
-<summary><b>Więcej zrzutów: materiał i ustawienia, zadania, rozwiązywanie, kartka ze zdjęcia, quiz, tryb klasy, plan nauki, fiszki, profile, biblioteka</b></summary>
+<summary><b>Więcej zrzutów: materiał i ustawienia, zadania, rozwiązywanie, kartka ze zdjęcia, quiz, tryb klasy, odpytywanie na głos, plan nauki, fiszki, profile, biblioteka</b></summary>
 
 **Nowy sprawdzian – materiał, ustawienia i zadania na dziś z planu nauki**
 
@@ -122,6 +124,22 @@ Program działa w systemie Windows, a cały interfejs jest po polsku: spokojny, 
   <img src="docs/screenshots/20-telefon-quiz-koniec.png" alt="Koniec quizu na telefonie" width="300" />
 </p>
 
+**Odpytywanie na głos – program czyta pytanie, dziecko odpowiada mówiąc i od razu słyszy, czy dobrze**
+
+![Odpytywanie na głos](docs/screenshots/25-odpytywanie.png)
+
+**Odpowiedź otwarta powiedziana na głos – rozpoznany tekst można poprawić albo dopowiedzieć**
+
+![Odpowiedź otwarta na głos](docs/screenshots/26-odpytywanie-otwarte.png)
+
+**Głośnik i mikrofon przy zadaniach w trybie „Rozwiąż”**
+
+![Przyciski głosu w trybie Rozwiąż](docs/screenshots/27-rozwiaz-glos.png)
+
+**Ustawienia głosu – polski głos Windows i rozpoznawanie mowy na komputerze**
+
+![Ustawienia głosu](docs/screenshots/28-glos-ustawienia.png)
+
 **Plan nauki przed sprawdzianem**
 
 ![Plan nauki](docs/screenshots/21-plan-nauki.png)
@@ -193,7 +211,8 @@ Program ma pasek boczny z sekcjami: **Sprawdzian**, **Nauka**, **Biblioteka**, *
 4. **Drukuj** i **PDF** (Ctrl+P, Ctrl+E) – sprawdzian i klucz drukują się osobno.
 5. **Rozwiąż inaczej** (menu nad kartką):
    - **Na tablecie lub telefonie** (Ctrl+T) – kod QR w domowej sieci Wi-Fi; sprawdzian albo quiz-gra. Tablet nie dostaje poprawnych odpowiedzi. Przy pierwszym użyciu Windows może zapytać o dostęp do sieci – zezwól na sieci prywatne.
-   - **Quiz-gra** (Ctrl+J) – zadania zamknięte jako gra na czas: każde zdanie P/F, para i luka to osobne pytanie.
+   - **Quiz-gra** (Ctrl+J) – zadania zamknięte jako gra na czas: każde zdanie P/F, para i luka to osobne pytanie. Przycisk z dymkiem włącza czytanie pytań na głos.
+   - **Odpytywanie na głos** (Ctrl+U) – pytanie po pytaniu: program czyta pytanie, mikrofon włącza się sam i kończy nagrywanie po chwili ciszy. Dziecko mówi literę („be”), całą odpowiedź, „prawda” / „fałsz” albo brakujące słowo; zawsze może też kliknąć. Przy zadaniach otwartych widzi rozpoznany tekst, może go poprawić albo dopowiedzieć. Można wyłączyć podawanie od razu, czy dobrze – wtedy jest jak na prawdziwym sprawdzianie. Wynik trafia do historii, a odpowiedzi otwarte ocenia rodzic (także z podpowiedzią AI).
    - **Tryb klasy** – jeden kod QR dla wielu tabletów, wyniki i ranking quizu na żywo (sekcja „Klasa”). „Podgląd” otwiera odpowiedzi ucznia, „Oceń otwarte z AI” ocenia zadania otwarte całej klasy, „Zestawienie (Excel)” zapisuje plik CSV.
    - **Sprawdź kartkę ze zdjęcia** (Ctrl+K) – zdjęcia albo skan PDF rozwiązanego wydruku; AI odczytuje odpowiedzi, sprawdzasz odczyt (niepewne miejsca są zaznaczone) i klikasz „Zakończ i sprawdź”. Za zadania otwarte AI proponuje punkty.
 6. **Menu „⋯”** nad kartką: **Grupa B** (te same zadania przemieszane albo inne z AI; grupy przełączasz nad kartką), zapis do pliku (Ctrl+S), nowy sprawdzian (Ctrl+N).
@@ -203,6 +222,7 @@ Program ma pasek boczny z sekcjami: **Sprawdzian**, **Nauka**, **Biblioteka**, *
 8. **Biblioteka** (Ctrl+B) – wszystkie sprawdziany zapisują się same, razem ze stronami i grafikami. Wyszukiwanie po tytule, temacie, przedmiocie i treści pytań. Plik możesz też otworzyć ręcznie (Ctrl+O).
 9. **Historia wyników** (Ctrl+H) – wszystkie podejścia z wykresem postępów i skutecznością w rodzajach zadań.
 10. **Profile i odznaki** – osobna historia, postęp fiszek, odznaki i seria dni nauki dla każdego dziecka.
+11. **Głos** (Narzędzia → Głos – czytanie i mikrofon): wybór polskiego głosu i tempa czytania, pobranie rozpoznawania mowy (raz: „Szybki” ok. 70 MB, ok. 1–2 s na odpowiedź, albo „Dokładny” ok. 200 MB – dla trudniejszej wymowy, ok. 5 s) i próba mikrofonu. Czytanie korzysta z głosów Windows (Paulina, Adam). Jeśli w systemie nie ma polskiego głosu: Ustawienia Windows → Czas i język → Mowa → Dodaj głosy → Polski. Gdyby mikrofon nie działał: Ustawienia Windows → Prywatność i zabezpieczenia → Mikrofon.
 
 Motyw jasny, ciemny albo systemowy: Widok → Motyw.
 
@@ -216,6 +236,8 @@ Motyw jasny, ciemny albo systemowy: Widok → Motyw.
 - Przy podpowiedzi oceny z AI i przy wyjaśnianiu błędów do wybranego silnika trafiają pytania, poprawne odpowiedzi i odpowiedzi ucznia (bez imienia).
 - Przy sprawdzaniu kartki ze zdjęcia do wybranego silnika trafiają zdjęcia kartki (z imieniem wpisanym przez dziecko, jeśli jest na kartce).
 - Aktualizacje są pobierane z GitHub Releases tego projektu.
+- Odpowiedzi mówione są rozpoznawane na tym komputerze (whisper.cpp). Nagranie istnieje tylko w pamięci na czas rozpoznania – nie jest zapisywane ani wysyłane. Program rozpoznawania (z GitHub Releases projektu whisper.cpp) i model mowy (z Hugging Face) pobierają się raz, po kliknięciu „Pobierz”, i są sprawdzane sumą kontrolną SHA-256. Serwer rozpoznawania nasłuchuje tylko lokalnie (127.0.0.1).
+- Czytanie na głos korzysta z syntezatora mowy Windows (na tablecie – z głosów przeglądarki).
 - Rozwiązywanie na tablecie działa tylko w Twojej sieci lokalnej: program uruchamia na ten czas małą stronę pod losowym, jednorazowym adresem i wyłącza ją po zatrzymaniu (najpóźniej po 3 godzinach). Nic nie przechodzi przez internet. W quizie każdą odpowiedź sprawdza komputer – tablet nie dostaje klucza.
 
 ## Dla programistów
@@ -241,8 +263,11 @@ W Windows możesz też kliknąć dwukrotnie `Uruchom.bat`, który przy pierwszym
 | `src/remote.js`, `src/remote/tablet.html` | rozwiązywanie na tablecie i tryb klasy: serwer w sieci lokalnej i strona dla tabletu |
 | `src/remote/quiz.js`, `src/remote/quiz.css` | quiz-gra – wspólny silnik dla komputera i tabletu (punktacja i sprawdzanie także po stronie serwera) |
 | `src/ocr.js` | Tesseract (polski) – odcinanie podpisów z wycinków grafik |
-| `src/renderer/` | interfejs (`index.html`, `styles.css`, `app.js`, `features.js` – powtórka błędów, historia, grupy A/B, ocena AI, aktualizacje; `features2.js` – PDF, limit czasu, tablet; `features3.js` – profile i odznaki, biblioteka sprawdzianów, fiszki, plan nauki; `features4.js` – quiz-gra, tryb klasy, kartka ze zdjęcia, wyjaśnianie błędów; `shell.js` – pasek boczny i menu) |
+| `src/speech.js` | rozpoznawanie mowy: pobranie whisper.cpp i modelu (SHA-256), lokalny serwer whisper, rozpoznanie nagrania |
+| `src/renderer/` | interfejs (`index.html`, `styles.css`, `app.js`, `features.js` – powtórka błędów, historia, grupy A/B, ocena AI, aktualizacje; `features2.js` – PDF, limit czasu, tablet; `features3.js` – profile i odznaki, biblioteka sprawdzianów, fiszki, plan nauki; `features4.js` – quiz-gra, tryb klasy, kartka ze zdjęcia, wyjaśnianie błędów; `voice.js` – czytanie na głos, nagrywanie i rozumienie odpowiedzi mówionych, odpytywanie na głos; `shell.js` – pasek boczny i menu) |
 
 ## Licencja
 
 [GPL-3.0](LICENSE). Możesz używać, zmieniać i rozpowszechniać program, ale zmienione wersje też muszą pozostać otwarte.
+
+Rozpoznawanie mowy korzysta z [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (licencja MIT) i modelu [Whisper](https://github.com/openai/whisper) firmy OpenAI (licencja MIT). Nie są dołączone do instalatora – program pobiera je na żądanie z oficjalnych źródeł.

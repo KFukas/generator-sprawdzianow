@@ -95,6 +95,10 @@ function startQuiz() {
       },
       allowReplay: true,
       onReplay: run,
+      speak: typeof voxSay === "function" ? voxSay : null,
+      hush: typeof voxHush === "function" ? voxHush : null,
+      readAloud: typeof vox === "object" && Boolean(vox.prefs.quizRead),
+      onReadAloud: (on) => typeof vox === "object" && ((vox.prefs.quizRead = on), voxSave()),
       onClose: async (finished) => {
         if (!finished && tally.state.answered && !(await window.api.confirm("Zakończyć quiz?", "Wynik tej gry nie zostanie zapisany.", "Zakończ"))) return;
         closeQuiz();

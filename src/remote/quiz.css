@@ -11,6 +11,7 @@
 .qz-title { flex: 1; min-width: 0; font-weight: 600; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qz-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; cursor: pointer; }
 .qz-icon:hover { background: #273449; }
+.qz-icon.on { background: #1e3a8a; border-color: #3b5bdb; color: #fff; }
 .qz-stage { flex: 1; width: 100%; max-width: 940px; margin: 0 auto; padding: 16px 16px 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
 .qz-card { width: 100%; max-width: 600px; padding: 28px 26px; border-radius: 16px; text-align: center; background: #1e293b; border: 1px solid #334155; box-shadow: 0 20px 50px rgba(0, 0, 0, .35); }
 .qz-card h1 { font-size: clamp(22px, 3.6vw, 30px); margin: 12px 0 6px; line-height: 1.2; font-weight: 650; }

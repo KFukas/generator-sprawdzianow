@@ -82,4 +82,12 @@ contextBridge.exposeInMainWorld("api", {
   pageImgGet: (hashes) => ipcRenderer.invoke("pageimg:get", hashes),
   libraryGet: (hashes) => ipcRenderer.invoke("library:get", hashes),
   saveText: (defaultName, ext, content, filterName) => ipcRenderer.invoke("file:saveText", { defaultName, ext, content, filterName }),
+  // głos: rozpoznawanie mowy na tym komputerze (whisper.cpp)
+  voiceStatus: () => ipcRenderer.invoke("voice:status"),
+  voiceDownload: (model) => ipcRenderer.invoke("voice:download", model),
+  voiceCancel: () => ipcRenderer.invoke("voice:cancel"),
+  voiceRemove: () => ipcRenderer.invoke("voice:remove"),
+  voiceWarm: (model) => ipcRenderer.invoke("voice:warm", model),
+  voiceTranscribe: (wav, prompt, model) => ipcRenderer.invoke("voice:transcribe", { wav, prompt, model }),
+  onVoiceProgress: listen("voice:progress"),
 });

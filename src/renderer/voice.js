@@ -1,0 +1,1038 @@
+"use strict";
+// Głos: czytanie pytań na głos (głosy syntezatora Windows), odpowiedzi mówione (whisper.cpp na tym komputerze),
+// „Odpytywanie na głos” (pytanie po pytaniu) i przyciski głosu w trybie „Rozwiąż”. Ładowany po features4.js.
+
+const VOX_DEFAULTS = { voiceName: "", rate: 1, model: "base", buttons: true, feedback: true, autoRead: true, autoListen: true };
+const vox = { prefs: { ...VOX_DEFAULTS }, st: null, dl: null, rec: null, reading: null, test: null };
+
+const voxSttReady = () => Boolean(vox.st && vox.st.bin && vox.st.models && vox.st.models[vox.prefs.model]);
+const voxMb = (b) => Math.round((b || 0) / 1e6);
+async function voxRefresh() {
+  try {
+    vox.st = await window.api.voiceStatus();
+  } catch {}
+  return vox.st;
+}
+const voxSave = () => window.api.storeSet("voice", vox.prefs);
+
+// ================== czytanie na głos ==================
+function voxVoices() {
+  try {
+    return speechSynthesis.getVoices();
+  } catch {
+    return [];
+  }
+}
+const voxPlVoices = () => voxVoices().filter((v) => /^pl([-_]|$)/i.test(v.lang));
+function voxPickVoice() {
+  const pl = voxPlVoices();
+  return pl.find((v) => v.name === vox.prefs.voiceName) || pl.find((v) => /paulina/i.test(v.name)) || pl[0] || voxVoices().find((v) => v.name === vox.prefs.voiceName) || null;
+}
+
+function voxSplit(text) {
+  const parts = String(text || "").replace(/\s+/g, " ").trim().match(/[^.!?…;:]+[.!?…;:]*\s*/g) || [];
+  const out = [];
+  let cur = "";
+  for (const p of parts) {
+    if (cur && (cur + p).length > 220) {
+      out.push(cur.trim());
+      cur = "";
+    }
+    cur += p;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+let voxToken = 0;
+/** Czyta tekst na głos. Promise: true = przeczytane do końca, false = przerwane. */
+function voxSay(text) {
+  voxHush();
+  const token = ++voxToken;
+  const chunks = voxSplit(text);
+  if (!chunks.length || !("speechSynthesis" in window)) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let i = 0, guard = 0;
+    const next = () => {
+      clearTimeout(guard);
+      if (token !== voxToken) return resolve(false);
+      if (i >= chunks.length) return resolve(true);
+      const chunk = chunks[i++];
+      const u = new SpeechSynthesisUtterance(chunk);
+      const v = voxPickVoice();
+      if (v) u.voice = v;
+      u.lang = v ? v.lang : "pl-PL";
+      u.rate = Math.max(0.6, Math.min(1.6, Number(vox.prefs.rate) || 1));
+      u.onend = next;
+      u.onerror = next;
+      // zabezpieczenie: gdyby syntezator nie zgłosił końca, nie czekamy w nieskończoność
+      guard = setTimeout(next, 4000 + (chunk.length * 110) / u.rate);
+      speechSynthesis.speak(u);
+    };
+    setTimeout(next, 40);
+  });
+}
+function voxHush() {
+  voxToken++;
+  try {
+    speechSynthesis.cancel();
+  } catch {}
+  if (vox.reading) vox.reading.classList.remove("speaking");
+  vox.reading = null;
+}
+
+const voxDot = (s) => {
+  s = String(s || "").trim();
+  return !s ? "" : /[.?!:…]$/.test(s) ? s : s + ".";
+};
+const voxBlank = (s) => String(s || "").split(BLANK).join(" … luka … ").replace(/_{2,}|\.{4,}|…{2,}/g, " … luka … ");
+
+/** Tekst całego zadania do przeczytania (tryb „Rozwiąż”). */
+function voxTaskText(q, i) {
+  const f = fmtOf(q);
+  const head = (i != null ? `Zadanie ${i + 1}. ` : "") + voxDot(voxBlank(q.question));
+  if (f === "abc") return `${head} ${q.options.map((o, k) => `${letter(k)}: ${voxDot(o)}`).join(" ")}`;
+  if (f === "tf") return `${head} ${q.statements.map((s, k) => `${k + 1}. ${voxDot(s.text)}`).join(" ")}`;
+  if (f === "match") return `${head} ${q.left.map((l, k) => `${k + 1}. ${voxDot(l)}`).join(" ")} Do wyboru: ${q.right.map((r, j) => `${letter(j)}: ${voxDot(r)}`).join(" ")}`;
+  if (f === "gap") return `${head}${q.bank ? ` Wyrazy do wyboru: ${q.bank.join(", ")}.` : ""} ${q.items.map((g, k) => `${k + 1}. ${voxDot(voxBlank(g.text))}`).join(" ")}`;
+  return head;
+}
+
+// ================== nagrywanie odpowiedzi ==================
+function voxMicError(e) {
+  const n = e && e.name;
+  if (n === "NotAllowedError" || n === "SecurityError")
+    return "Brak dostępu do mikrofonu. Włącz go w Ustawieniach Windows: Prywatność i zabezpieczenia → Mikrofon (także „Zezwalaj aplikacjom klasycznym na dostęp do mikrofonu”).";
+  if (n === "NotFoundError" || n === "OverconstrainedError") return "Nie znaleziono mikrofonu. Podłącz mikrofon albo słuchawki z mikrofonem.";
+  if (n === "NotReadableError" || n === "AbortError") return "Mikrofon jest zajęty przez inny program albo niedostępny.";
+  return "Nie udało się włączyć mikrofonu.";
+}
+
+/** WAV 16 kHz, mono, 16 bit – z przycięciem ciszy i wyrównaniem głośności. */
+async function voxToWav(audio, fromMs, toMs) {
+  const dur = audio.duration;
+  const start = fromMs >= 0 ? Math.max(0, fromMs / 1000 - 0.4) : 0;
+  const end = toMs >= 0 ? Math.min(dur, toMs / 1000 + 0.6) : dur;
+  const len = Math.max(1, Math.ceil((end - start) * 16000));
+  const off = new OfflineAudioContext(1, len, 16000);
+  const src = off.createBufferSource();
+  src.buffer = audio;
+  src.connect(off.destination);
+  src.start(0, start, end - start);
+  const pcm = (await off.startRendering()).getChannelData(0);
+  let peak = 0;
+  for (let i = 0; i < pcm.length; i++) peak = Math.max(peak, Math.abs(pcm[i]));
+  const gain = peak > 0.001 && peak < 0.6 ? Math.min(8, 0.9 / peak) : 1;
+  const pad = 16000 * 0.25; // krótka cisza na końcu pomaga modelowi domknąć zdanie
+  const total = Math.max(pcm.length + pad, 16000 * 1.1);
+  const buf = new ArrayBuffer(44 + total * 2);
+  const v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0)));
+  w(0, "RIFF");
+  v.setUint32(4, 36 + total * 2, true);
+  w(8, "WAVE");
+  w(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true);
+  v.setUint32(28, 32000, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  w(36, "data");
+  v.setUint32(40, total * 2, true);
+  for (let i = 0; i < pcm.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i] * gain)) * 0x7fff, true);
+  return { wav: new Uint8Array(buf), seconds: (end - start) };
+}
+
+/**
+ * Nagrywa odpowiedź. Kończy się sama po chwili ciszy (albo przyciskiem „Gotowe”).
+ * Zwraca { done: Promise<{wav, seconds, speech} | {error} | null>, stop(), cancel() }.
+ */
+function voxRecord(opts = {}) {
+  const o = { maxMs: 30000, silenceMs: 1300, waitMs: 8000, onLevel: null, ...opts };
+  let stream = null, ctx = null, rec = null, timer = 0, ended = false, cancelled = false, manual = false;
+  let speechStart = -1, lastVoice = -1, t0 = 0, floor = 0, floorN = 0, loud = 0;
+  const chunks = [];
+  let resolveDone;
+  const done = new Promise((r) => (resolveDone = r));
+  const cleanup = () => {
+    clearInterval(timer);
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+  };
+  const finish = (cancel) => {
+    if (ended) return;
+    ended = true;
+    cancelled = cancel;
+    clearInterval(timer);
+    if (rec && rec.state !== "inactive") rec.stop();
+    else {
+      cleanup();
+      resolveDone(null);
+    }
+  };
+  (async () => {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) {
+      ended = true;
+      return resolveDone({ error: voxMicError(e) });
+    }
+    if (ended) {
+      cleanup();
+      return resolveDone(null);
+    }
+    ctx = new AudioContext();
+    const an = ctx.createAnalyser();
+    an.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const data = new Float32Array(an.fftSize);
+    rec = new MediaRecorder(stream, { mimeType: "audio/webm;codecs=opus" });
+    rec.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
+    rec.onstop = async () => {
+      cleanup();
+      if (cancelled) {
+        ctx.close().catch(() => {});
+        return resolveDone(null);
+      }
+      try {
+        const audio = await ctx.decodeAudioData(await new Blob(chunks, { type: "audio/webm" }).arrayBuffer());
+        ctx.close().catch(() => {});
+        const speech = speechStart >= 0;
+        const out = await voxToWav(audio, speech ? speechStart : -1, speech ? lastVoice : -1);
+        resolveDone({ ...out, speech: speech || manual });
+      } catch {
+        resolveDone({ error: "Nie udało się odczytać nagrania. Spróbuj jeszcze raz." });
+      }
+    };
+    rec.start(200);
+    t0 = performance.now();
+    timer = setInterval(() => {
+      an.getFloatTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+      const rms = Math.sqrt(sum / data.length);
+      const t = performance.now() - t0;
+      if (t < 350) {
+        floor += rms;
+        floorN++;
+      }
+      const thr = Math.max(0.012, Math.min(0.04, (floorN ? floor / floorN : 0.005) * 2.5));
+      const voiced = t >= 350 && rms > thr;
+      if (o.onLevel) o.onLevel(Math.min(1, rms / 0.12), voiced);
+      if (voiced) {
+        loud += 50;
+        if (loud >= 150 && speechStart < 0) speechStart = Math.max(0, t - loud);
+        lastVoice = t;
+      } else loud = Math.max(0, loud - 25);
+      if (speechStart >= 0 && t - lastVoice > o.silenceMs) finish(false);
+      else if (speechStart < 0 && t > o.waitMs) finish(false);
+      else if (t > o.maxMs) finish(false);
+    }, 50);
+  })();
+  return {
+    done,
+    stop: () => {
+      manual = true;
+      finish(false);
+    },
+    cancel: () => finish(true),
+  };
+}
+
+/** Nagranie + rozpoznanie. ui: { onLevel, onState("listening"|"thinking") }. null = przerwane. */
+async function voxHear(prompt, ui = {}) {
+  if (!voxSttReady()) return { error: "Rozpoznawanie mowy nie jest pobrane.", setup: true };
+  if (vox.rec) vox.rec.cancel();
+  const rec = (vox.rec = voxRecord({ onLevel: ui.onLevel }));
+  if (ui.onState) ui.onState("listening");
+  const r = await rec.done;
+  if (vox.rec === rec) vox.rec = null;
+  if (!r) return null;
+  if (r.error) return r;
+  if (!r.speech) return { error: "Nic nie usłyszałem. Spróbuj jeszcze raz – mów trochę głośniej albo bliżej mikrofonu.", silent: true };
+  if (ui.onState) ui.onState("thinking");
+  const t = await window.api.voiceTranscribe(r.wav, prompt || "", vox.prefs.model);
+  if (!t.ok) return { error: t.error };
+  if (!t.text) return { error: "Nie rozpoznałem słów. Spróbuj jeszcze raz, wyraźnie i blisko mikrofonu.", silent: true };
+  return { text: t.text, ms: t.ms };
+}
+
+// ================== rozumienie odpowiedzi mówionej ==================
+const voxStrip = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L");
+const voxNorm = (s) => voxStrip(normAns(s));
+function voxLev(a, b) {
+  if (a === b) return 0;
+  const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0];
+    d[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = d[j];
+      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return d[b.length];
+}
+const voxSim = (a, b) => (!a || !b ? 0 : 1 - voxLev(a, b) / Math.max(a.length, b.length));
+const voxHas = (hay, needle) => (" " + hay + " ").includes(" " + needle + " ");
+// liczebniki porządkowe → cyfry rzymskie („Mieszko pierwszy” = „Mieszko I”)
+const VOX_ORD = { pierwszy: "i", pierwsza: "i", pierwszego: "i", drugi: "ii", druga: "ii", drugiego: "ii", trzeci: "iii", trzecia: "iii", trzeciego: "iii", czwarty: "iv", czwarta: "iv", czwartego: "iv", piaty: "v", piata: "v", piatego: "v", szosty: "vi", szosta: "vi", siodmy: "vii", osmy: "viii", dziewiaty: "ix", dziesiaty: "x" };
+const voxRoman = (t) => t.split(" ").map((w) => VOX_ORD[w] || w).join(" ");
+const VOX_FILLER = new Set(["odpowiedz", "odpowiedzi", "to", "jest", "chyba", "moim", "zdaniem", "litera", "literka", "wybieram", "wariant", "opcja", "poprawna", "prawidlowa", "no", "yyy", "eee", "hmm", "mysle", "ze", "na", "pewno", "raczej"]);
+const VOX_LETTER = { a: 0, be: 1, b: 1, bee: 1, ce: 2, c: 2, cie: 2, de: 3, d: 3, e: 4, ef: 5, f: 5 };
+const VOX_ORDIDX = { pierwsza: 0, pierwszy: 0, pierwsze: 0, druga: 1, drugi: 1, drugie: 1, trzecia: 2, trzeci: 2, trzecie: 2, czwarta: 3, czwarty: 3, czwarte: 3, piata: 4, szosta: 5 };
+
+/** Która odpowiedź z listy (litera, „pierwsza”, albo treść odpowiedzi)? null = nie wiadomo. */
+function voxPickOption(said, options) {
+  const t = voxNorm(said);
+  if (!t) return null;
+  const words = t.split(" ");
+  const content = words.filter((w) => !VOX_FILLER.has(w));
+  const letterOf = (w) => (w in VOX_LETTER && VOX_LETTER[w] < options.length ? VOX_LETTER[w] : w in VOX_ORDIDX && VOX_ORDIDX[w] < options.length ? VOX_ORDIDX[w] : null);
+  if (content.length <= 2)
+    for (const w of content) if (letterOf(w) != null) return letterOf(w);
+  // „Odpowiedź A, bo …” – litera zaraz po słowie „odpowiedź” / „litera” / „wybieram”
+  const kw = words.findIndex((w) => /^(odpowiedz|odpowiedzi|litera|literka|wybieram|wariant|opcja)$/.test(w));
+  if (kw >= 0 && words[kw + 1] && letterOf(words[kw + 1]) != null) return letterOf(words[kw + 1]);
+  const tr = voxRoman(t);
+  // wspólny początek słowa – inna odmiana tego samego wyrazu („nerwy” ≈ „nerwów”)
+  const stem = (a, b) => {
+    if (a.includes(" ") || b.includes(" ")) return 0;
+    let k = 0;
+    while (k < a.length && k < b.length && a[k] === b[k]) k++;
+    return k >= 4 && k >= Math.min(a.length, b.length) - 2 ? 0.8 : 0;
+  };
+  const scores = options.map((o) => {
+    const on = voxNorm(o);
+    if (!on) return 0;
+    if (t === on || tr === on) return 1;
+    if (voxHas(t, on) || voxHas(tr, on)) return 0.95;
+    if (on.includes(t) && t.length >= 3) return 0.6 + 0.35 * (t.length / on.length);
+    return Math.max(voxSim(t, on), voxSim(tr, on), stem(t, on));
+  });
+  let best = -1, b1 = 0, b2 = 0;
+  scores.forEach((s, k) => {
+    if (s > b1) {
+      b2 = b1;
+      b1 = s;
+      best = k;
+    } else if (s > b2) b2 = s;
+  });
+  return b1 >= 0.72 && b1 - b2 >= 0.12 ? best : null;
+}
+
+/** Prawda / fałsz z odpowiedzi mówionej. null = nie wiadomo. */
+function voxPickTruth(said) {
+  const t = voxNorm(said);
+  if (!t) return null;
+  if (/^(f|ef)$/.test(t) || /\b(nieprawda|nieprawdziwe|nieprawdziwy|nieprawdziwa|falsz|falszywe|falszywy|falszywa|bledne|bledny|bledna|zle|nie zgadza)\b/.test(t)) return false;
+  if (/^(p|pe)$/.test(t) || /\b(prawda|prawdziwe|prawdziwy|prawdziwa|tak|zgadza|poprawne|dobrze)\b/.test(t)) return true;
+  if (/\bnie\b/.test(t)) return false;
+  return null;
+}
+
+/** Słowo do luki: z ramki (jeśli jest) albo to, co powiedziało dziecko – z poprawką na błędy rozpoznawania. */
+function voxGapText(said, answer, bank) {
+  const raw = String(said || "").trim().replace(/[.!?…]+$/, "").trim();
+  if (bank && bank.length) {
+    const k = voxPickOption(raw, bank);
+    if (k != null) return bank[k];
+  }
+  const t = voxNorm(raw), a = voxNorm(answer);
+  if (t && a) {
+    const tr = voxRoman(t);
+    const words = t.split(" ").length;
+    if (t === a || tr === a || (a.length >= 5 && voxLev(t, a) <= 1)) return answer;
+    if ((voxHas(t, a) || voxHas(tr, a)) && words <= a.split(" ").length + 2) return answer;
+  }
+  return raw;
+}
+
+/** Kontekst dla rozpoznawania: treść pytania i odpowiedzi do wyboru (bez poprawnych odpowiedzi). */
+function voxPromptFor(q, kind, k) {
+  const parts = [q.question];
+  if (kind === "abc") parts.push(q.options.join(", "));
+  if (kind === "tf") parts.push(q.statements[k].text, "Prawda czy fałsz?");
+  if (kind === "match") parts.push(q.left[k], q.right.join(", "));
+  if (kind === "gap") parts.push(voxBlank(q.items[k].text), q.bank ? q.bank.join(", ") : "");
+  return parts.filter(Boolean).join(". ");
+}
+
+// ================== przyciski głosu w trybie „Rozwiąż” ==================
+function voiceTaskButton(q, i) {
+  if (!vox.prefs.buttons || state.solve.finished) return "";
+  return `<button class="vx-say no-print" data-sact="vx-say" data-i="${i}" title="Przeczytaj zadanie na głos"><svg><use href="#i-volume"/></svg></button>`;
+}
+function voiceMicButton(kind, k) {
+  if (!vox.prefs.buttons || state.solve.finished) return "";
+  if (kind === "open") return `<div class="vx-open-tools no-print"><button class="btn vx-mic-wide" data-sact="vx-mic" data-kind="open"><svg class="ico"><use href="#i-mic"/></svg> <span>Powiedz odpowiedź</span></button></div>`;
+  return `<button class="vx-mic no-print" data-sact="vx-mic" data-kind="${kind}" data-idx="${k}" title="Odpowiedz głosem"><svg><use href="#i-mic"/></svg></button>`;
+}
+
+function voxSetBtn(b, mode) {
+  b.classList.toggle("rec", mode === "rec");
+  b.classList.toggle("busy", mode === "busy");
+  const lbl = b.querySelector("span");
+  if (lbl) lbl.textContent = mode === "rec" ? "Słucham… (kliknij, aby skończyć)" : mode === "busy" ? "Rozpoznaję…" : "Powiedz odpowiedź";
+}
+
+async function voxSolveMic(b, qid) {
+  if (b.classList.contains("rec") && vox.rec) return vox.rec.stop();
+  if (b.classList.contains("busy")) return;
+  await voxRefresh();
+  if (!voxSttReady()) return openVoiceSetup("Aby odpowiadać głosem, pobierz raz rozpoznawanie mowy. Działa na tym komputerze, bez internetu.");
+  voxHush();
+  const q = state.test.questions.find((x) => x.id === qid);
+  if (!q) return;
+  const kind = b.dataset.kind, k = +b.dataset.idx;
+  const field = kind === "open" ? b.closest(".s-q").querySelector("textarea.s-open") : b.closest("li").querySelector("input.s-gap");
+  const r = await voxHear(voxPromptFor(q, kind === "open" ? "open" : "gap", k), {
+    onState: (s) => voxSetBtn(b, s === "listening" ? "rec" : "busy"),
+    onLevel: (lvl) => b.style.setProperty("--lvl", lvl.toFixed(2)),
+  });
+  voxSetBtn(b, "");
+  b.style.removeProperty("--lvl");
+  if (!r) return;
+  if (r.error) return toast(r.error, !r.silent, 6000);
+  if (!field || field.disabled) return;
+  if (kind === "open") field.value = (field.value.trim() ? field.value.trimEnd() + " " : "") + r.text;
+  else field.value = voxGapText(r.text, q.items[k].answer, q.bank);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.focus();
+}
+
+function voxToggleRead(b) {
+  if (b.classList.contains("speaking")) return voxHush();
+  const q = state.test.questions[+b.dataset.i];
+  if (!q) return;
+  const p = voxSay(voxTaskText(q, +b.dataset.i));
+  vox.reading = b;
+  b.classList.add("speaking");
+  p.then(() => {
+    if (vox.reading === b) {
+      b.classList.remove("speaking");
+      vox.reading = null;
+    }
+  });
+}
+
+const prevSolveActionVoice = onSolveAction;
+onSolveAction = async function (act, qid, b) {
+  if (act === "vx-say") return void voxToggleRead(b) || false;
+  if (act === "vx-mic") return void voxSolveMic(b, qid) || false;
+  return prevSolveActionVoice(act, qid, b);
+};
+
+// ================== odpytywanie na głos ==================
+let oral = null;
+
+function oralSteps(t) {
+  const steps = [];
+  t.questions.forEach((q, qi) => {
+    const f = fmtOf(q);
+    if (f === "abc" || f === "open") steps.push({ qi, q, kind: f, k: 0, first: true });
+    if (f === "tf") q.statements.forEach((_, k) => steps.push({ qi, q, kind: "tf", k, first: k === 0 }));
+    if (f === "match") q.left.forEach((_, k) => steps.push({ qi, q, kind: "match", k, first: k === 0 }));
+    if (f === "gap") q.items.forEach((_, k) => steps.push({ qi, q, kind: "gap", k, first: k === 0 }));
+  });
+  return steps;
+}
+
+function oralLabel(st) {
+  return { abc: "Wybierz odpowiedź", tf: "Prawda czy fałsz?", match: "Co pasuje?", gap: "Uzupełnij lukę", open: "Odpowiedz własnymi słowami" }[st.kind];
+}
+function oralPrompt(st) {
+  const q = st.q;
+  if (st.kind === "tf") return q.statements[st.k].text;
+  if (st.kind === "match") return q.left[st.k];
+  if (st.kind === "gap") return q.items[st.k].text;
+  return q.question;
+}
+const oralOptions = (st) => (st.kind === "abc" ? st.q.options : st.kind === "match" ? st.q.right : null);
+
+function oralSpeech(st) {
+  const q = st.q;
+  const intro = st.first && st.kind !== "abc" && st.kind !== "open" ? voxDot(voxBlank(q.question)) + " " : "";
+  if (st.kind === "abc") return `${voxDot(q.question)} ${q.options.map((o, k) => `${letter(k)}: ${voxDot(o)}`).join(" ")}`;
+  if (st.kind === "tf") return `${intro}Prawda czy fałsz? ${voxDot(q.statements[st.k].text)}`;
+  if (st.kind === "match") return `${intro}Co pasuje do: ${voxDot(q.left[st.k])} ${q.right.map((r, j) => `${letter(j)}: ${voxDot(r)}`).join(" ")}`;
+  if (st.kind === "gap") return `${intro}${st.first && q.bank ? `Wyrazy do wyboru: ${q.bank.join(", ")}. ` : ""}Uzupełnij: ${voxDot(voxBlank(q.items[st.k].text))}`;
+  return voxDot(q.question);
+}
+
+/** Zapisuje odpowiedź w rozwiązaniu (tym samym, co w trybie „Rozwiąż”). Zwraca: true/false = dobrze/źle, null = do oceny. */
+function oralApply(st, val) {
+  const s = state.solve, q = st.q;
+  if (st.kind === "abc") s.answers[q.id] = val;
+  else if (st.kind === "open") s.answers[q.id] = val;
+  else s.answers[q.id] = { ...(s.answers[q.id] || {}), [st.k]: val };
+  if (st.kind === "abc") return val === q.correct;
+  if (st.kind === "tf") return val === q.statements[st.k].truth;
+  if (st.kind === "match") return val === q.answers[st.k];
+  if (st.kind === "gap") return Boolean(normAns(val)) && normAns(val) === normAns(q.items[st.k].answer);
+  return null;
+}
+function oralRight(st) {
+  const q = st.q;
+  if (st.kind === "abc") return `${letter(q.correct)}. ${q.options[q.correct]}`;
+  if (st.kind === "tf") return q.statements[st.k].truth ? "prawda" : "fałsz";
+  if (st.kind === "match") return `${letter(q.answers[st.k])}. ${q.right[q.answers[st.k]]}`;
+  if (st.kind === "gap") return q.items[st.k].answer;
+  return "";
+}
+const oralShown = (st, val) => (st.kind === "abc" || st.kind === "match" ? `${letter(val)}. ${oralOptions(st)[val]}` : st.kind === "tf" ? (val ? "prawda" : "fałsz") : String(val));
+
+async function startOral() {
+  const t = state.test;
+  if (!t || !t.questions.length) return toast("Najpierw wygeneruj sprawdzian.", true);
+  const s = state.solve;
+  if (!s.finished && Object.keys(s.answers).length && !(await window.api.confirm("Zacząć odpytywanie na głos?", "Odpowiedzi zaczęte w trybie „Rozwiąż” zostaną wyczyszczone.", "Zacznij"))) return;
+  await voxRefresh();
+  if (typeof closeMenus === "function") closeMenus();
+  oral = { steps: oralSteps(t), pos: 0, phase: "intro", token: 0, name: profileName() || s.name || "", heard: "", note: "", val: null, ok: null, retries: 0, test: t };
+  $("#voice-overlay").classList.remove("hidden");
+  oralRender();
+  if (voxSttReady()) window.api.voiceWarm(vox.prefs.model);
+}
+
+function oralBegin() {
+  resetSolve();
+  const s = state.solve;
+  s.name = oral.name.trim();
+  s.voice = true;
+  s.mode = "voice";
+  s.startedAt = Date.now();
+  oral.pos = 0;
+  oralAsk();
+}
+
+function oralSetPhase(phase, extra = {}) {
+  Object.assign(oral, { phase, ...extra });
+  oral.token++;
+  oralRender();
+  return oral.token;
+}
+
+async function oralAsk() {
+  if (!oral) return;
+  if (oral.pos >= oral.steps.length) return oralFinish();
+  oral.retries = 0;
+  const token = oralSetPhase("ask", { heard: "", note: "", val: null, ok: null, typed: "" });
+  if (vox.prefs.autoRead) await voxSay(oralSpeech(oral.steps[oral.pos]));
+  oralAfterRead(token);
+}
+function oralAfterRead(token) {
+  if (!oral || oral.token !== token) return;
+  if (vox.prefs.autoListen && voxSttReady()) oralListen();
+  else oralSetPhase("wait");
+}
+
+async function oralListen() {
+  if (!oral) return;
+  voxHush();
+  const st = oral.steps[oral.pos];
+  const token = oralSetPhase("listen");
+  const r = await voxHear(voxPromptFor(st.q, st.kind, st.k), {
+    onState: (s) => oral && oral.token === token && s === "thinking" && ((oral.phase = "think"), oralRender()),
+    onLevel: (lvl, voiced) => {
+      const el = document.getElementById("vx-level");
+      if (el) {
+        el.style.setProperty("--lvl", lvl.toFixed(2));
+        el.classList.toggle("voiced", voiced);
+      }
+    },
+  });
+  if (!oral || oral.token !== token) return;
+  if (!r) return oralSetPhase("wait");
+  if (r.error) {
+    if (r.setup) return oralSetPhase("wait");
+    if (r.silent && oral.retries < 1) {
+      oral.retries++;
+      const t2 = oralSetPhase("wait", { note: r.error, heard: "" });
+      await voxSay("Nie usłyszałem. Powtórz, proszę.");
+      if (oral && oral.token === t2) oralListen();
+      return;
+    }
+    return oralSetPhase("wait", { note: r.error, heard: "" });
+  }
+  oralHeard(r.text);
+}
+
+/** Rozumie usłyszaną odpowiedź i – jeśli jasna – od razu ją zapisuje. */
+async function oralHeard(text) {
+  const st = oral.steps[oral.pos];
+  if (st.kind === "open") {
+    const prev = oral.typed || "";
+    oral.typed = (prev.trim() ? prev.trimEnd() + " " : "") + text;
+    return oralSetPhase("open", { heard: text, note: "" });
+  }
+  let val = null;
+  if (st.kind === "abc" || st.kind === "match") val = voxPickOption(text, oralOptions(st));
+  if (st.kind === "tf") val = voxPickTruth(text);
+  if (st.kind === "gap") val = voxGapText(text, st.q.items[st.k].answer, st.q.bank);
+  if (val == null || val === "") {
+    const hint = st.kind === "tf" ? "Powiedz „prawda” albo „fałsz”." : st.kind === "gap" ? "Powiedz brakujące słowo." : "Powiedz literę, na przykład „be”, albo całą odpowiedź.";
+    const token = oralSetPhase("wait", { heard: text, note: `Nie wiem, którą odpowiedź wybierasz. ${hint} Możesz też kliknąć.` });
+    if (oral.retries < 1 && vox.prefs.autoListen) {
+      oral.retries++;
+      await voxSay("Nie zrozumiałem. " + hint);
+      if (oral && oral.token === token) oralListen();
+    }
+    return;
+  }
+  oralAnswer(val, text);
+}
+
+async function oralAnswer(val, heard = "") {
+  if (!oral) return;
+  if (vox.rec) vox.rec.cancel();
+  voxHush();
+  const st = oral.steps[oral.pos];
+  const ok = oralApply(st, val);
+  if (!vox.prefs.feedback || ok === null) {
+    const token = oralSetPhase("saved", { heard, val, ok: null });
+    if (ok === null) await voxSay("Zapisane.");
+    setTimeout(() => oral && oral.token === token && oralNext(), ok === null ? 300 : 900);
+    return;
+  }
+  const token = oralSetPhase("feedback", { heard, val, ok });
+  const praise = ["Dobrze!", "Brawo!", "Świetnie!", "Tak, dobrze!"][Math.floor(Math.random() * 4)];
+  const full = await voxSay(ok ? praise : `Niestety nie. Poprawna odpowiedź: ${oralRight(st)}.`);
+  if (full && oral && oral.token === token && vox.prefs.autoListen && voxSttReady()) setTimeout(() => oral && oral.token === token && oralNext(), ok ? 500 : 1500);
+}
+
+function oralNext() {
+  if (!oral) return;
+  oral.pos++;
+  oral.typed = "";
+  oralAsk();
+}
+
+async function oralFinish() {
+  voxHush();
+  const s = state.solve;
+  s.finished = true;
+  s.finishedAt = Date.now();
+  s.voice = false;
+  oralSetPhase("done");
+  try {
+    await recordHistory();
+  } catch {}
+  const tot = solveTotals();
+  const open = oral.test.questions.filter((q) => fmtOf(q) === "open").length;
+  voxSay(`Koniec! Za zadania zamknięte masz ${plNum(tot.closed)} na ${tot.closedMax} punktów.${open ? " Odpowiedzi otwarte oceni rodzic." : ""}`);
+}
+
+async function closeOral(force) {
+  if (!oral) return;
+  const s = state.solve;
+  const answered = Object.keys(s.answers).length;
+  if (!force && oral.phase !== "done" && oral.phase !== "intro" && answered) {
+    if (!(await window.api.confirm("Przerwać odpytywanie?", "Dotychczasowe odpowiedzi zostaną w trybie „Rozwiąż” – możesz tam dokończyć sprawdzian.", "Przerwij"))) return;
+  }
+  if (vox.rec) vox.rec.cancel();
+  voxHush();
+  const wasDone = oral.phase === "done", started = oral.phase !== "intro";
+  oral = null;
+  $("#voice-overlay").classList.add("hidden");
+  $("#voice-overlay").innerHTML = "";
+  if (!wasDone && started) {
+    s.voice = false;
+    s.mode = undefined;
+  }
+  if (started) {
+    showView("test");
+    const tab = document.querySelector('.tab[data-view="solve"]');
+    if (tab && state.view !== "solve") tab.click();
+    else renderPreview();
+  }
+}
+
+function oralAnswersHtml(st) {
+  const phase = oral.phase;
+  const locked = phase === "feedback" || phase === "saved";
+  const rightIdx = (x) => (x.kind === "abc" ? x.q.correct : x.kind === "match" ? x.q.answers[x.k] : null);
+  const cls = (k) => (locked && oral.val === k ? (oral.ok === false ? "bad" : "ok") : "") + (locked && oral.ok === false && rightIdx(st) === k ? " right" : "");
+  if (st.kind === "abc" || st.kind === "match")
+    return `<div class="vx-opts">${oralOptions(st).map((o, k) => `<button class="vx-opt ${cls(k)}" data-vx="pick" data-k="${k}" ${locked ? "disabled" : ""}><span class="vx-l">${letter(k)}</span><span>${esc(o)}</span></button>`).join("")}</div>`;
+  if (st.kind === "tf") {
+    const c = (v) => (locked && oral.val === v ? (oral.ok === false ? "bad" : "ok") : "") + (locked && oral.ok === false && st.q.statements[st.k].truth === v ? " right" : "");
+    return `<div class="vx-opts tf"><button class="vx-opt ${c(true)}" data-vx="tf" data-v="1" ${locked ? "disabled" : ""}><span class="vx-l">P</span><span>Prawda</span></button><button class="vx-opt ${c(false)}" data-vx="tf" data-v="0" ${locked ? "disabled" : ""}><span class="vx-l">F</span><span>Fałsz</span></button></div>`;
+  }
+  if (st.kind === "gap") {
+    const g = st.q.items[st.k];
+    const parts = String(g.text).split(BLANK);
+    const shown = locked ? oral.val : oral.typed || "";
+    return `${st.q.bank ? `<div class="vx-bank">${st.q.bank.map((w) => `<button data-vx="word" data-w="${esc(w)}" ${locked ? "disabled" : ""}>${esc(w)}</button>`).join("")}</div>` : ""}
+      <div class="vx-gapline">${esc(parts[0])}<input id="vx-gap" class="vx-gap ${locked ? (oral.ok ? "ok" : "bad") : ""}" value="${esc(shown)}" ${locked ? "disabled" : ""} autocomplete="off" spellcheck="false" placeholder="…" />${esc(parts.slice(1).join(" "))}</div>
+      ${locked ? "" : `<div class="vx-row"><button class="btn" data-vx="gap-ok">Zatwierdź</button></div>`}`;
+  }
+  return `<textarea id="vx-open" class="vx-open" rows="4" placeholder="Tu pojawi się Twoja odpowiedź – możesz ją też wpisać albo poprawić.">${esc(oral.typed || "")}</textarea>
+    <div class="vx-row">${voxSttReady() ? `<button class="btn" data-vx="listen"><svg class="ico"><use href="#i-mic"/></svg> ${oral.typed ? "Dopowiedz" : "Powiedz odpowiedź"}</button>` : ""}${oral.typed ? `<button class="btn ghost" data-vx="open-clear">Wyczyść</button>` : ""}<span style="flex:1"></span><button class="btn primary" data-vx="open-ok" ${oral.typed && oral.typed.trim() ? "" : "disabled"}>Zatwierdź odpowiedź</button></div>`;
+}
+
+function oralStatusHtml(st) {
+  const p = oral.phase;
+  const canListen = voxSttReady();
+  if (p === "ask") return `<div class="vx-status"><span class="vx-wave"><i></i><i></i><i></i><i></i></span><span>Czytam pytanie…</span><button class="btn ghost" data-vx="skip-read">${canListen && vox.prefs.autoListen ? "Odpowiem od razu" : "Przestań czytać"}</button></div>`;
+  if (p === "listen") return `<div class="vx-status listen"><button class="vx-micbig" id="vx-level" data-vx="stop" title="Gotowe – kliknij, gdy skończysz mówić"><svg><use href="#i-mic"/></svg></button><span><b>Słucham…</b> Mów teraz. Skończę sam po chwili ciszy.</span><button class="btn" data-vx="stop">Gotowe</button></div>`;
+  if (p === "think") return `<div class="vx-status"><span class="spinner"></span><span>Rozpoznaję odpowiedź…</span></div>`;
+  if (p === "feedback") {
+    const ok = oral.ok;
+    return `<div class="vx-fb ${ok ? "ok" : "bad"}"><svg><use href="#${ok ? "i-check-circle" : "i-alert"}"/></svg><div><b>${ok ? "Dobrze!" : "Niestety nie."}</b>${oral.heard ? `<div class="muted small">Usłyszałem: „${esc(oral.heard)}”</div>` : ""}${ok ? "" : `<div>Poprawna odpowiedź: <b>${esc(oralRight(st))}</b></div>`}</div><span style="flex:1"></span><button class="btn primary" data-vx="next">${oral.pos >= oral.steps.length - 1 ? "Zakończ" : "Dalej"} <kbd>Enter</kbd></button></div>`;
+  }
+  if (p === "saved") return `<div class="vx-fb neutral"><svg><use href="#i-check"/></svg><div><b>Zapisano:</b> ${esc(oralShown(st, oral.val))}</div></div>`;
+  if (p === "open") return `<div class="vx-status"><svg class="ico"><use href="#i-check"/></svg><span>Rozpoznana odpowiedź jest w polu powyżej. Popraw ją, jeśli trzeba, i zatwierdź – albo dopowiedz.</span></div>`;
+  // wait
+  return `<div class="vx-status wait">${oral.note ? `<span class="vx-note">${oral.heard ? `Usłyszałem: „${esc(oral.heard)}”. ` : ""}${esc(oral.note)}</span>` : `<span>${canListen ? "Kliknij mikrofon i powiedz odpowiedź – albo kliknij ją." : st.kind === "open" ? "Wpisz odpowiedź i zatwierdź." : "Kliknij odpowiedź."}</span>`}
+    ${canListen && st.kind !== "open" ? `<button class="btn primary" data-vx="listen"><svg class="ico"><use href="#i-mic"/></svg> Mów</button>` : ""}</div>`;
+}
+
+function oralRender() {
+  const el = $("#voice-overlay");
+  if (!oral) return;
+  const t = oral.test;
+  const head = (prog) => `<div class="st-top"><div class="st-title"><svg><use href="#i-mic"/></svg> Odpytywanie na głos · ${esc(t.title)}</div>${prog}<button class="icon-btn st-x" data-vx="close" title="Zakończ (Esc)"><svg><use href="#i-x"/></svg></button></div>`;
+  if (oral.phase === "intro") {
+    const ready = voxSttReady();
+    const n = oral.steps.length;
+    const hasPl = voxPlVoices().length > 0;
+    el.innerHTML = `${head("")}<div class="st-stage"><div class="vx-intro">
+      <div class="vx-ico"><svg><use href="#i-mic"/></svg></div>
+      <h2>Odpytywanie na głos</h2>
+      <p class="muted">${t.questions.length} ${plural(t.questions.length, "zadanie", "zadania", "zadań")}${n !== t.questions.length ? ` – razem ${n} ${plural(n, "pytanie", "pytania", "pytań")} (zdania P/F, pary i luki są osobno)` : ""}. Program czyta każde pytanie, a dziecko odpowiada na głos – albo klika odpowiedź. Wynik trafi do historii jak zwykły sprawdzian.</p>
+      <label class="field-label" for="vx-name">Imię</label>
+      <input type="text" id="vx-name" value="${esc(oral.name)}" placeholder="imię dziecka" maxlength="40" />
+      <div class="vx-toggles">
+        <label class="check"><input type="checkbox" data-vxp="autoRead" ${vox.prefs.autoRead ? "checked" : ""} /> <span><b>Czytaj pytania na głos</b>${hasPl ? "" : ` <span class="warn-text">– brak polskiego głosu w Windows</span>`}</span></label>
+        <label class="check ${ready ? "" : "off"}"><input type="checkbox" data-vxp="autoListen" ${vox.prefs.autoListen && ready ? "checked" : ""} ${ready ? "" : "disabled"} /> <span><b>Słuchaj odpowiedzi</b> – mikrofon włącza się sam po przeczytaniu pytania</span></label>
+        <label class="check"><input type="checkbox" data-vxp="feedback" ${vox.prefs.feedback ? "checked" : ""} /> <span><b>Mów od razu, czy dobrze</b> – wyłącz, żeby było jak na prawdziwym sprawdzianie</span></label>
+      </div>
+      ${ready ? "" : `<div class="vx-setup-note"><svg><use href="#i-alert"/></svg><div><b>Odpowiedzi mówione wymagają pobrania rozpoznawania mowy</b> (raz, ok. ${voxMb((vox.st ? vox.st.sizes.bin : 0) + (vox.st ? vox.st.sizes[vox.prefs.model] : 0))} MB). Działa na tym komputerze – nagrania nie trafiają do internetu. Bez tego dziecko odpowiada klikając.<div><button class="btn" data-vx="setup">Pobierz rozpoznawanie mowy</button></div></div></div>`}
+      <div class="vx-row center"><button class="btn ghost" data-vx="setup">Ustawienia głosu</button><button class="btn primary cta" data-vx="begin">Zaczynamy</button></div>
+    </div></div>`;
+    setTimeout(() => $("#vx-name") && $("#vx-name").focus(), 30);
+    return;
+  }
+  if (oral.phase === "done") {
+    const tot = solveTotals();
+    const open = t.questions.filter((q) => fmtOf(q) === "open").length;
+    const pct = tot.closedMax ? tot.closed / tot.closedMax : 0;
+    el.innerHTML = `${head("")}<div class="st-stage"><div class="st-done">
+      <div class="done-ico"><svg><use href="#i-trophy"/></svg></div>
+      <h2>${pct >= 0.9 ? "Znakomicie!" : pct >= 0.6 ? "Dobra robota!" : "Koniec odpytywania"}</h2>
+      <div class="st-sum"><div><b>${plNum(tot.closed)} / ${tot.closedMax}</b><span>pkt za zadania zamknięte</span></div><div><b>${Math.round(pct * 100)}%</b><span>poprawnie</span></div><div><b>${open || "–"}</b><span>${open ? "otwarte – oceni rodzic" : "zadań otwartych"}</span></div></div>
+      <p class="muted">Wynik jest w historii. Na kartce w trybie „Rozwiąż” zobaczysz każdą odpowiedź, a po podaniu hasła rodzica – ocenisz zadania otwarte (także z podpowiedzią AI).</p>
+      <div class="st-actions"><button class="btn" data-vx="again">Jeszcze raz</button><button class="btn primary" data-vx="results">Zobacz wyniki na kartce</button></div></div></div>`;
+    return;
+  }
+  const st = oral.steps[oral.pos];
+  const prog = `<div class="st-prog">${oral.pos + 1} / ${oral.steps.length}</div>`;
+  const figs = st.first && st.q.figures && st.q.figures[0] ? `<img class="vx-fig" src="${st.q.figures[0].cropUrl}" alt="" />` : "";
+  const qhead = st.kind !== "abc" && st.kind !== "open" ? `<div class="vx-qhead">${esc(st.q.question)}</div>` : "";
+  el.innerHTML = `${head(prog)}
+    <div class="st-bar"><div style="width:${(oral.pos / oral.steps.length) * 100}%"></div></div>
+    <div class="vx-stage">
+      <div class="vx-card">
+        <div class="vx-label">Zadanie ${st.qi + 1}${st.kind === "tf" || st.kind === "match" || st.kind === "gap" ? `.${st.k + 1}` : ""} · ${oralLabel(st)}</div>
+        ${qhead}
+        ${st.kind === "gap" ? "" : `<div class="vx-prompt">${esc(oralPrompt(st))}</div>`}
+        ${figs}
+        ${oralAnswersHtml(st)}
+      </div>
+      ${oralStatusHtml(st)}
+      <div class="vx-foot">
+        <button class="btn ghost" data-vx="repeat"><svg class="ico"><use href="#i-volume"/></svg> Przeczytaj jeszcze raz</button>
+        <span class="muted small">Skróty: litery A–D, P/F · Enter – dalej · Esc – zakończ</span>
+        ${oral.phase === "feedback" || oral.phase === "saved" ? "" : `<button class="btn ghost" data-vx="skip">Pomiń</button>`}
+      </div>
+    </div>`;
+  if (oral.phase === "open" || (oral.phase === "wait" && st.kind === "open")) setTimeout(() => $("#vx-open") && $("#vx-open").focus(), 30);
+}
+
+$("#voice-overlay").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-vx]");
+  if (!b || b.disabled || !oral) return;
+  const a = b.dataset.vx;
+  const st = oral.steps[oral.pos];
+  if (a === "close") return closeOral();
+  if (a === "setup") return openVoiceSetup();
+  if (a === "begin") {
+    oral.name = ($("#vx-name") && $("#vx-name").value) || "";
+    return oralBegin();
+  }
+  if (a === "results") return closeOral(true);
+  if (a === "again") {
+    oral.phase = "intro";
+    oral.pos = 0;
+    return oralRender();
+  }
+  if (a === "repeat") {
+    if (vox.rec) vox.rec.cancel();
+    const token = oralSetPhase(oral.phase === "feedback" || oral.phase === "saved" ? oral.phase : "ask");
+    await voxSay(oralSpeech(st));
+    if (oral && oral.token === token && oral.phase === "ask") oralAfterRead(token);
+    return;
+  }
+  if (a === "skip-read") {
+    voxHush();
+    return oralAfterRead(oral.token);
+  }
+  if (a === "listen") return oralListen();
+  if (a === "stop") return vox.rec && vox.rec.stop();
+  if (a === "skip") {
+    if (vox.rec) vox.rec.cancel();
+    voxHush();
+    return oralNext();
+  }
+  if (a === "next") return oralNext();
+  if (a === "pick") return oralAnswer(+b.dataset.k);
+  if (a === "tf") return oralAnswer(b.dataset.v === "1");
+  if (a === "word") {
+    const inp = $("#vx-gap");
+    if (inp) inp.value = b.dataset.w;
+    return oralAnswer(b.dataset.w);
+  }
+  if (a === "gap-ok") {
+    const v = ($("#vx-gap") && $("#vx-gap").value.trim()) || "";
+    if (!v) return;
+    return oralAnswer(voxGapText(v, st.q.items[st.k].answer, st.q.bank));
+  }
+  if (a === "open-clear") {
+    oral.typed = "";
+    return oralSetPhase("wait");
+  }
+  if (a === "open-ok") {
+    const v = (($("#vx-open") && $("#vx-open").value) || oral.typed || "").trim();
+    if (v) oralAnswer(v);
+  }
+});
+$("#voice-overlay").addEventListener("input", (e) => {
+  if (!oral) return;
+  if (e.target.id === "vx-open") {
+    oral.typed = e.target.value;
+    const ok = document.querySelector('[data-vx="open-ok"]');
+    if (ok) ok.disabled = !oral.typed.trim();
+  }
+  if (e.target.id === "vx-gap") oral.typed = e.target.value;
+  if (e.target.id === "vx-name") oral.name = e.target.value;
+});
+$("#voice-overlay").addEventListener("change", (e) => {
+  const k = e.target.dataset && e.target.dataset.vxp;
+  if (!k) return;
+  vox.prefs[k] = e.target.checked;
+  voxSave();
+});
+document.addEventListener("keydown", (e) => {
+  if (!oral || $("#voice-overlay").classList.contains("hidden") || !$("#modal-voice").classList.contains("hidden")) return;
+  if (e.key === "Escape") return void closeOral();
+  const typing = e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
+  if (oral.phase === "intro") return void (e.key === "Enter" && document.querySelector('[data-vx="begin"]').click());
+  if (oral.phase === "done") return;
+  const st = oral.steps[oral.pos];
+  if (e.key === "Enter") {
+    if (oral.phase === "feedback") return void oralNext();
+    if (oral.phase === "listen") return void (vox.rec && vox.rec.stop());
+    if (typing && e.target.id === "vx-gap") return void document.querySelector('[data-vx="gap-ok"]').click();
+    if (typing && e.target.id === "vx-open" && !e.shiftKey) {
+      e.preventDefault();
+      return void document.querySelector('[data-vx="open-ok"]').click();
+    }
+    return;
+  }
+  if (typing || e.ctrlKey || e.altKey || e.metaKey) return;
+  const locked = oral.phase === "feedback" || oral.phase === "saved" || oral.phase === "think";
+  if (locked) return;
+  const key = e.key.toLowerCase();
+  if (st.kind === "tf" && (key === "p" || key === "f")) return void oralAnswer(key === "p");
+  const opts = oralOptions(st);
+  const k = "abcdef".indexOf(key) >= 0 ? "abcdef".indexOf(key) : "123456".indexOf(key);
+  if (opts && k >= 0 && k < opts.length) oralAnswer(k);
+});
+
+// ================== ustawienia głosu ==================
+let voxTest = null; // próba mikrofonu w ustawieniach
+
+async function openVoiceSetup(reason) {
+  await voxRefresh();
+  vox.setupReason = reason || "";
+  $("#modal-voice").classList.remove("hidden");
+  renderVoiceSetup();
+}
+function closeVoiceSetup() {
+  if (vox.rec) vox.rec.cancel();
+  voxHush();
+  voxTest = null;
+  $("#modal-voice").classList.add("hidden");
+  if (oral) oralRender();
+}
+
+function renderVoiceSetup() {
+  const st = vox.st || { bin: false, models: {}, sizes: {} };
+  const pl = voxPlVoices();
+  const all = pl.length ? pl : voxVoices();
+  const cur = voxPickVoice();
+  const ready = voxSttReady();
+  const dl = vox.dl;
+  const pct = dl && dl.total ? Math.round((dl.got / dl.total) * 100) : 0;
+  const need = (k) => (st.bin ? 0 : st.sizes.bin || 0) + (st.models[k] ? 0 : st.sizes[k] || 0);
+  const modelRow = (k, title, desc) => `<label class="vx-model ${vox.prefs.model === k ? "on" : ""}"><input type="radio" name="vx-model" value="${k}" ${vox.prefs.model === k ? "checked" : ""} ${st.downloading ? "disabled" : ""} />
+    <span><b>${title}</b> ${st.models[k] ? `<span class="badge ok">pobrany</span>` : `<span class="muted">${voxMb(st.sizes[k])} MB</span>`}<small>${desc}</small></span></label>`;
+  $("#voice-body").innerHTML = `
+    ${vox.setupReason ? `<p class="vx-reason">${esc(vox.setupReason)}</p>` : ""}
+    <section class="vx-sec">
+      <h3><svg class="ico"><use href="#i-volume"/></svg> Czytanie na głos</h3>
+      ${pl.length ? "" : `<div class="vx-setup-note"><svg><use href="#i-alert"/></svg><div>W Windows nie ma polskiego głosu. Dodasz go w Ustawieniach Windows: <b>Czas i język → Mowa → Dodaj głosy → Polski</b>, a potem uruchom program ponownie.</div></div>`}
+      <div class="vx-grid">
+        <label class="field-label" for="vx-voice">Głos</label>
+        <select id="vx-voice" class="select">${all.map((v) => `<option value="${esc(v.name)}" ${cur && cur.name === v.name ? "selected" : ""}>${esc(v.name.replace(/^Microsoft\s+/, "").replace(/\s*-\s*Polish.*$/i, ""))}${v.localService ? "" : " (internet)"}</option>`).join("") || `<option>brak głosów</option>`}</select>
+        <label class="field-label" for="vx-rate">Tempo</label>
+        <div class="vx-rate"><input type="range" id="vx-rate" min="0.7" max="1.4" step="0.1" value="${vox.prefs.rate}" /><span id="vx-rate-val">${plNum(Number(vox.prefs.rate).toFixed(1))}×</span><button class="btn" id="btn-vx-hear"><svg class="ico"><use href="#i-volume"/></svg> Posłuchaj</button></div>
+      </div>
+    </section>
+    <section class="vx-sec">
+      <h3><svg class="ico"><use href="#i-mic"/></svg> Odpowiedzi mówione</h3>
+      <p class="muted small">Rozpoznawanie mowy działa na tym komputerze (whisper.cpp) – także bez internetu. Nagrania nie są zapisywane ani nigdzie wysyłane. Jeśli program często źle rozumie dziecko, wybierz model „Dokładny”.</p>
+      <div class="vx-models">
+        ${modelRow("base", "Szybki (zalecany)", "ok. 1–2 s na odpowiedź · dobrze rozumie odpowiedzi na pytania")}
+        ${modelRow("small", "Dokładny", "dla trudniejszej wymowy i dłuższych wypowiedzi · ok. 5 s na odpowiedź (na szybszym komputerze mniej)")}
+      </div>
+      ${
+        st.downloading || dl
+          ? `<div class="vx-dl"><div class="vx-dlbar"><div style="width:${pct}%"></div></div><span>${dl && dl.phase === "program" ? "Pobieram program" : "Pobieram model mowy"}… ${pct}% (${voxMb(dl ? dl.got : 0)} z ${voxMb(dl ? dl.total : 0)} MB)</span><button class="btn ghost" id="btn-vx-cancel">Przerwij</button></div>`
+          : ready
+            ? `<div class="vx-ready"><span class="vx-okdot"></span><b>Gotowe do użycia.</b><span style="flex:1"></span><button class="btn" id="btn-vx-test"><svg class="ico"><use href="#i-mic"/></svg> Sprawdź mikrofon</button></div>
+               <div id="vx-test" class="vx-test ${voxTest ? "" : "hidden"}">${voxTest ? voxTestHtml() : ""}</div>`
+            : `<div class="vx-ready"><span class="muted">Pobranie: ok. ${voxMb(need(vox.prefs.model))} MB, jednorazowo.</span><span style="flex:1"></span><button class="btn primary" id="btn-vx-download">Pobierz (${voxMb(need(vox.prefs.model))} MB)</button></div>`
+      }
+      ${vox.dlError ? `<div class="error-text">${esc(vox.dlError)}</div>` : ""}
+      ${st.bin || Object.values(st.models || {}).some(Boolean) ? `<button class="link-btn" id="btn-vx-remove">Usuń pobrane pliki rozpoznawania mowy</button>` : ""}
+    </section>
+    <label class="check vx-check"><input type="checkbox" id="vx-buttons" ${vox.prefs.buttons ? "checked" : ""} /> <span>Przyciski <b>czytania i mikrofonu</b> przy zadaniach w trybie „Rozwiąż”</span></label>
+    <p class="muted small vx-credits">Program: whisper.cpp (ggml-org, licencja MIT) pobierany z GitHuba · model mowy: Whisper (OpenAI, licencja MIT) z Hugging Face. Pliki są sprawdzane sumą kontrolną SHA-256.</p>`;
+}
+
+function voxTestHtml() {
+  const t = voxTest;
+  if (t.state === "listen") return `<div class="vx-status listen"><span class="vx-micbig small" id="vx-level"><svg><use href="#i-mic"/></svg></span><span>Powiedz coś, np. <b>„Fotosynteza zachodzi w liściach”</b>.</span><button class="btn" id="btn-vx-test-stop">Gotowe</button></div>`;
+  if (t.state === "think") return `<div class="vx-status"><span class="spinner"></span><span>Rozpoznaję…</span></div>`;
+  if (t.error) return `<div class="error-text">${esc(t.error)}</div>`;
+  return `<div class="vx-heard">Usłyszałem: <b>„${esc(t.text)}”</b> <span class="muted small">(${plNum((t.ms / 1000).toFixed(1))} s)</span></div>`;
+}
+
+async function voxRunTest() {
+  voxHush();
+  voxTest = { state: "listen" };
+  renderVoiceSetup();
+  const r = await voxHear("", {
+    onState: (s) => {
+      if (!voxTest) return;
+      voxTest.state = s === "thinking" ? "think" : "listen";
+      const box = $("#vx-test");
+      if (box) box.innerHTML = voxTestHtml();
+    },
+    onLevel: (lvl, voiced) => {
+      const el = document.getElementById("vx-level");
+      if (el) {
+        el.style.setProperty("--lvl", lvl.toFixed(2));
+        el.classList.toggle("voiced", voiced);
+      }
+    },
+  });
+  if (!voxTest) return;
+  voxTest = r ? { state: "done", ...r } : null;
+  if (!$("#modal-voice").classList.contains("hidden")) renderVoiceSetup();
+}
+
+$("#modal-voice").addEventListener("click", async (e) => {
+  const id = e.target.closest("button") && e.target.closest("button").id;
+  if (id === "btn-voice-close") return closeVoiceSetup();
+  if (id === "btn-vx-hear") return void voxSay("Dzień dobry! Tak brzmi czytanie pytań na głos. Zadanie pierwsze: jak nazywa się proces, w którym rośliny wytwarzają glukozę?");
+  if (id === "btn-vx-test") return voxRunTest();
+  if (id === "btn-vx-test-stop") return vox.rec && vox.rec.stop();
+  if (id === "btn-vx-cancel") return window.api.voiceCancel();
+  if (id === "btn-vx-download") {
+    vox.dlError = "";
+    vox.dl = { got: 0, total: 1, phase: vox.st && vox.st.bin ? "model" : "program" };
+    renderVoiceSetup();
+    const r = await window.api.voiceDownload(vox.prefs.model);
+    vox.dl = null;
+    if (!r.ok && !r.canceled) vox.dlError = r.error;
+    await voxRefresh();
+    if (r.ok) {
+      vox.prefs.autoListen = true;
+      voxSave();
+      toast("Rozpoznawanie mowy jest gotowe.");
+    }
+    if (!$("#modal-voice").classList.contains("hidden")) renderVoiceSetup();
+    return;
+  }
+  if (id === "btn-vx-remove") {
+    if (!(await window.api.confirm("Usunąć pobrane pliki?", "Rozpoznawanie mowy przestanie działać, dopóki nie pobierzesz go ponownie.", "Usuń"))) return;
+    vox.st = await window.api.voiceRemove();
+    voxTest = null;
+    return renderVoiceSetup();
+  }
+});
+$("#modal-voice").addEventListener("change", async (e) => {
+  const el = e.target;
+  if (el.id === "vx-voice") {
+    vox.prefs.voiceName = el.value;
+    voxSave();
+    voxSay("Tak brzmi ten głos.");
+  }
+  if (el.id === "vx-rate") {
+    vox.prefs.rate = Number(el.value) || 1;
+    voxSave();
+  }
+  if (el.name === "vx-model") {
+    vox.prefs.model = el.value;
+    voxSave();
+    voxTest = null;
+    renderVoiceSetup();
+  }
+  if (el.id === "vx-buttons") {
+    vox.prefs.buttons = el.checked;
+    voxSave();
+    if (state.test && state.view === "solve") renderSolveKeepScroll();
+  }
+});
+$("#modal-voice").addEventListener("input", (e) => {
+  if (e.target.id === "vx-rate") $("#vx-rate-val").textContent = plNum(Number(e.target.value).toFixed(1)) + "×";
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("#modal-voice").classList.contains("hidden")) closeVoiceSetup();
+});
+window.api.onVoiceProgress((p) => {
+  vox.dl = p.phase === "gotowe" ? null : p;
+  if ($("#modal-voice").classList.contains("hidden")) return;
+  const bar = document.querySelector(".vx-dlbar > div");
+  if (bar && vox.dl) {
+    const pct = vox.dl.total ? Math.round((vox.dl.got / vox.dl.total) * 100) : 0;
+    bar.style.width = pct + "%";
+    bar.parentElement.nextElementSibling.textContent = `${vox.dl.phase === "program" ? "Pobieram program" : "Pobieram model mowy"}… ${pct}% (${voxMb(vox.dl.got)} z ${voxMb(vox.dl.total)} MB)`;
+  } else renderVoiceSetup();
+});
+
+// ================== menu ==================
+const prevMenuExtraVoice = onMenuExtra;
+onMenuExtra = function (action, arg) {
+  if (action === "voice") return startOral();
+  if (action === "voiceSetup") return openVoiceSetup();
+  return prevMenuExtraVoice(action, arg);
+};
+
+// ================== start ==================
+(async () => {
+  try {
+    Object.assign(vox.prefs, (await window.api.storeGet("voice")) || {});
+  } catch {}
+  if (!["small", "base"].includes(vox.prefs.model)) vox.prefs.model = "base";
+  await voxRefresh();
+  try {
+    speechSynthesis.getVoices();
+    speechSynthesis.addEventListener("voiceschanged", () => !$("#modal-voice").classList.contains("hidden") && renderVoiceSetup());
+  } catch {}
+})();
