@@ -358,7 +358,9 @@ async function saveToLibrary() {
     createdAt: t.createdAt,
     updatedAt: new Date().toISOString(),
     pageHashes: pages.map((p) => p.hash),
-    search: [t.title, t.subject, state.settings.subject, ...topics, ...t.questions.map((q) => q.question)].join(" ").toLowerCase().slice(0, 4000),
+    material: t.material || "",
+    materialId: t.materialId || "",
+    search: [t.title, t.subject, state.settings.subject, t.material, ...topics, ...t.questions.map((q) => q.question)].join(" ").toLowerCase().slice(0, 4000),
   };
   await window.api.testsSave(meta, data);
   libLast = data;
@@ -392,7 +394,7 @@ function renderLibrary() {
           return `<div class="lib-card ${x.id === cur ? "current" : ""}" data-lid="${esc(x.id)}">
             <div class="lib-top"><b class="lib-title">${esc(x.title)}</b>${x.id === cur ? `<span class="tag active">otwarty</span>` : ""}</div>
             <div class="muted small">${[x.subject, x.grade, new Date(x.updatedAt).toLocaleDateString("pl-PL")].filter(Boolean).map(esc).join(" · ")}</div>
-            <div class="lib-chips"><span class="badge">${x.n} ${plural(x.n, "zadanie", "zadania", "zadań")} · ${x.points} pkt</span>${x.groups ? `<span class="badge">grupy A/B</span>` : ""}${x.origin === "retry" ? `<span class="badge retry">powtórka</span>` : ""}${x.origin === "plan" ? `<span class="badge">plan nauki</span>` : ""}</div>
+            <div class="lib-chips"><span class="badge">${x.n} ${plural(x.n, "zadanie", "zadania", "zadań")} · ${x.points} pkt</span>${x.groups ? `<span class="badge">grupy A/B</span>` : ""}${x.material ? `<span class="badge" title="Zapisany materiał"><svg><use href="#i-bookmark"/></svg>${esc(typeof matNameOf === "function" ? matNameOf(x) : x.material)}</span>` : ""}${x.origin === "retry" ? `<span class="badge retry">powtórka</span>` : ""}${x.origin === "plan" ? `<span class="badge">plan nauki</span>` : ""}</div>
             ${x.topics && x.topics.length ? `<div class="lib-topics">${x.topics.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
             <div class="lib-foot">
               <span class="muted small">${last ? `ostatni wynik: <b>${pct(last.pct)}</b>${last.name ? ` (${esc(last.name)})` : ""}` : "jeszcze nierozwiązany"}</span>

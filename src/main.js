@@ -276,11 +276,43 @@ ipcMain.handle("tests:delete", (_e, ids) => {
   for (const id of ids) fs.rmSync(path.join(TESTS_DIR(), id + ".json"), { force: true });
   const idx = testsIndex.read().filter((x) => !ids.includes(x.id));
   testsIndex.write(idx);
-  // obrazy stron, do których nie odwołuje się już żaden sprawdzian
-  const used = new Set(idx.flatMap((x) => x.pageHashes || []));
+  gcPageImages();
+  return true;
+});
+/** Usuwa obrazy stron, do których nie odwołuje się już żaden sprawdzian ani zapisany materiał. */
+function gcPageImages() {
+  const used = new Set([...testsIndex.read(), ...matsIndex.read()].flatMap((x) => x.pageHashes || []));
   try {
     for (const f of fs.readdirSync(IMG_DIR())) if (!used.has(f.replace(/\.jpg$/, ""))) fs.rmSync(path.join(IMG_DIR(), f), { force: true });
   } catch {}
+}
+
+// ================== zapisane materiały (nazwane zestawy stron, np. „Angielski Unit 3”) ==================
+const MATS_DIR = () => path.join(app.getPath("userData"), "materialy");
+const matsIndex = jsonFile(path.join("materialy", "index.json"), () => []);
+ipcMain.handle("mats:list", () => matsIndex.read());
+ipcMain.handle("mats:save", (_e, { meta, data }) => {
+  if (!meta || !SAFE_ID.test(meta.id) || typeof data !== "string") return false;
+  fs.mkdirSync(MATS_DIR(), { recursive: true });
+  fs.writeFileSync(path.join(MATS_DIR(), meta.id + ".json"), data, "utf8");
+  const idx = matsIndex.read().filter((x) => x.id !== meta.id);
+  idx.push(meta);
+  matsIndex.write(idx);
+  return true;
+});
+ipcMain.handle("mats:load", (_e, id) => {
+  if (!SAFE_ID.test(id)) return null;
+  try {
+    return fs.readFileSync(path.join(MATS_DIR(), id + ".json"), "utf8");
+  } catch {
+    return null;
+  }
+});
+ipcMain.handle("mats:delete", (_e, id) => {
+  if (!SAFE_ID.test(id)) return false;
+  fs.rmSync(path.join(MATS_DIR(), id + ".json"), { force: true });
+  matsIndex.write(matsIndex.read().filter((x) => x.id !== id));
+  gcPageImages();
   return true;
 });
 ipcMain.handle("pageimg:missing", (_e, hashes) => (hashes || []).filter((h) => SAFE_ID.test(h) && !fs.existsSync(path.join(IMG_DIR(), h + ".jpg"))));
@@ -390,11 +422,13 @@ function buildMenu() {
       label: "&Plik",
       submenu: [
         { label: "Nowy sprawdzian", accelerator: "CmdOrCtrl+N", click: act("new") },
-        { label: "Biblioteka sprawdzianów…", accelerator: "CmdOrCtrl+B", click: act("library") },
+        { label: "Biblioteka (sprawdziany i materiały)…", accelerator: "CmdOrCtrl+B", click: act("library") },
         { label: "Otwórz sprawdzian z pliku…", accelerator: "CmdOrCtrl+O", click: act("open") },
         { label: "Zapisz sprawdzian…", accelerator: "CmdOrCtrl+S", enabled: hasTest, click: act("save") },
         { type: "separator" },
         { label: "Materiał – strony podręcznika…", accelerator: "CmdOrCtrl+M", click: act("material") },
+        { label: "Zapisz materiał pod nazwą…", accelerator: "CmdOrCtrl+Shift+S", click: act("saveMaterial") },
+        { label: "Zapisane materiały…", accelerator: "CmdOrCtrl+Shift+M", click: act("materials") },
         { label: "Dodaj zdjęcia stron…", accelerator: "CmdOrCtrl+I", click: act("addPhotos") },
         { label: "Dodaj folder ze zdjęciami…", accelerator: "CmdOrCtrl+Shift+I", click: act("addFolder") },
         { type: "separator" },

@@ -21,6 +21,7 @@ Aplikacja dla rodziców i nauczycieli. Robisz telefonem zdjęcia stron podręczn
 - **Profile dzieci:** osobna historia, postęp fiszek, odznaki i seria dni nauki dla każdego dziecka.
 - **Plan nauki przed sprawdzianem:** wpisujesz datę sprawdzianu, a program codziennie przygotowuje krótką kartkówkę (z naciskiem na wcześniejsze błędy), a dzień przed – próbny sprawdzian.
 - **Biblioteka sprawdzianów:** każdy sprawdzian zapisuje się sam, z wyszukiwaniem po tytule, temacie, przedmiocie i treści pytań.
+- **Zapisane materiały:** strony podręcznika zapisujesz pod własną nazwą, np. „Angielski Unit 3” albo „Historia – Filip – starożytna Grecja”, i wracasz do nich jednym kliknięciem – razem z przedmiotem, klasą i językiem sprawdzianu. Później dodane strony dopisują się same.
 - **Fiszki z materiału:** AI wybiera pojęcia i definicje, a powtórki są rozłożone w czasie – trudne fiszki wracają częściej.
 - **Klucz odpowiedzi chroniony hasłem rodzica:** dziecko nie podejrzy rozwiązań.
 - **Podsumowanie na końcu sprawdzianu:** tabela punktów, skala ocen i miejsce na podpis rodzica.
@@ -165,6 +166,14 @@ Program działa w systemie Windows, a cały interfejs jest po polsku: spokojny, 
 
 ![Biblioteka](docs/screenshots/24-biblioteka.png)
 
+**Zapisany materiał – „Angielski – Unit 3”**
+
+![Zapisany materiał](docs/screenshots/31-materialy.png)
+
+**Biblioteka → Materiały**
+
+![Biblioteka – materiały](docs/screenshots/32-biblioteka-materialy.png)
+
 **Tryb ciemny**
 
 ![Tryb ciemny](docs/screenshots/10-tryb-ciemny.png)
@@ -209,7 +218,7 @@ Program sam wykrywa zainstalowane Claude Code, Codex i Ollamę. Klucz Gemini jes
 Program ma pasek boczny z sekcjami: **Sprawdzian**, **Nauka**, **Biblioteka**, **Historia wyników**, **Klasa** oraz **Profile i odznaki**. Na dole paska wybierasz profil dziecka i silnik AI.
 
 1. **Nowy sprawdzian** (sekcja „Sprawdzian”):
-   - **Materiał** – dodaj zdjęcia stron, plik PDF albo cały folder (albo przeciągnij pliki). AI czyta strony w tle i zapamiętuje je na stałe. Kliknięciem zaznaczasz strony do sprawdzianu.
+   - **Materiał** – dodaj zdjęcia stron, plik PDF albo cały folder (albo przeciągnij pliki). AI czyta strony w tle i zapamiętuje je na stałe. Kliknięciem zaznaczasz strony do sprawdzianu. **Zapisz materiał…** (Ctrl+Shift+S) zapisuje strony pod nazwą, np. „Angielski Unit 3”; potem dodane, usunięte albo obrócone strony zapisują się same. Zapisane materiały otwierasz jednym kliknięciem nad listą stron albo w Bibliotece → Materiały (Ctrl+Shift+M) – razem z przedmiotem, klasą i językiem. „Zamknij” zaczyna od pustej listy, a materiał zostaje zapisany.
    - **Ustawienia** – rodzaj (kartkówka / sprawdzian), język (polski albo angielski; przy angielskim do wyboru polecenia po polsku), poziom, liczba i rodzaje zadań, grafiki, klasa i przedmiot. „Więcej ustawień”: limit czasu, zagadnienia, wydruk.
    - **Generuj sprawdzian** (Ctrl+G).
 2. **Poprawki** – kliknij w tekst, aby go zmienić. Po najechaniu na zadanie: **Inne zadanie** (AI podmienia zadanie), kolejność, punkty, linie, grafika (kadrowanie, rozmiar), usunięcie. Do materiału i ustawień wracasz przyciskiem „Materiał i ustawienia” (Ctrl+M).
@@ -228,7 +237,7 @@ Program ma pasek boczny z sekcjami: **Sprawdzian**, **Nauka**, **Biblioteka**, *
 7. **Nauka** (Ctrl+L):
    - **Plan nauki** – data sprawdzianu i materiał → codziennie kartkówka z kolejnej części materiału, dzień przed sprawdzianem próbny sprawdzian. Zadania na dziś widać na ekranie „Nowy sprawdzian” i przy sekcji „Nauka”.
    - **Fiszki** – AI przygotowuje zestaw z wybranych stron; oceniasz „Nie wiem / Trudne / Wiem / Łatwe”, a program planuje kolejne powtórki.
-8. **Biblioteka** (Ctrl+B) – wszystkie sprawdziany zapisują się same, razem ze stronami i grafikami. Wyszukiwanie po tytule, temacie, przedmiocie i treści pytań. Plik możesz też otworzyć ręcznie (Ctrl+O).
+8. **Biblioteka** (Ctrl+B) – zakładka **Sprawdziany**: wszystkie sprawdziany zapisują się same, razem ze stronami i grafikami (przy sprawdzianie widać, z którego materiału powstał). Wyszukiwanie po tytule, temacie, przedmiocie, materiale i treści pytań. Plik możesz też otworzyć ręcznie (Ctrl+O). Zakładka **Materiały**: zapisane zestawy stron – otwieranie, zmiana nazwy, usuwanie, wyszukiwanie po nazwie i przedmiocie.
 9. **Historia wyników** (Ctrl+H) – wszystkie podejścia z wykresem postępów i skutecznością w rodzajach zadań.
 10. **Profile i odznaki** – osobna historia, postęp fiszek, odznaki i seria dni nauki dla każdego dziecka.
 11. **Głos** (Narzędzia → Głos – czytanie i mikrofon): wybór polskiego głosu i tempa czytania, pobranie rozpoznawania mowy (raz: „Szybki” ok. 70 MB, ok. 1–2 s na odpowiedź, albo „Dokładny” ok. 200 MB – dla trudniejszej wymowy, ok. 5 s) i próba mikrofonu. Czytanie korzysta z głosów Windows (Paulina, Adam). Jeśli w systemie nie ma polskiego głosu: Ustawienia Windows → Czas i język → Mowa → Dodaj głosy → Polski. Gdyby mikrofon nie działał: Ustawienia Windows → Prywatność i zabezpieczenia → Mikrofon.
@@ -273,7 +282,7 @@ W Windows możesz też kliknąć dwukrotnie `Uruchom.bat`, który przy pierwszym
 | `src/remote/quiz.js`, `src/remote/quiz.css` | quiz-gra – wspólny silnik dla komputera i tabletu (punktacja i sprawdzanie także po stronie serwera) |
 | `src/ocr.js` | Tesseract (polski) – odcinanie podpisów z wycinków grafik |
 | `src/speech.js` | rozpoznawanie mowy: pobranie whisper.cpp i modelu (SHA-256), lokalny serwer whisper, rozpoznanie nagrania |
-| `src/renderer/` | interfejs (`index.html`, `styles.css`, `app.js`, `features.js` – powtórka błędów, historia, grupy A/B, ocena AI, aktualizacje; `features2.js` – PDF, limit czasu, tablet; `features3.js` – profile i odznaki, biblioteka sprawdzianów, fiszki, plan nauki; `features4.js` – quiz-gra, tryb klasy, kartka ze zdjęcia, wyjaśnianie błędów; `voice.js` – czytanie na głos, nagrywanie i rozumienie odpowiedzi mówionych, odpytywanie na głos; `shell.js` – pasek boczny i menu) |
+| `src/renderer/` | interfejs (`index.html`, `styles.css`, `app.js`, `features.js` – powtórka błędów, historia, grupy A/B, ocena AI, aktualizacje; `features2.js` – PDF, limit czasu, tablet; `features3.js` – profile i odznaki, biblioteka sprawdzianów, fiszki, plan nauki; `features4.js` – quiz-gra, tryb klasy, kartka ze zdjęcia, wyjaśnianie błędów; `voice.js` – czytanie na głos, nagrywanie i rozumienie odpowiedzi mówionych, odpytywanie na głos; `materials.js` – zapisane materiały (nazwane zestawy stron); `shell.js` – pasek boczny i menu) |
 
 ## Licencja
 

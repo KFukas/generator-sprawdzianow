@@ -81,7 +81,7 @@
       <nav class="nav">
         <button class="nav-item active" data-nav="test" id="nav-test"><svg><use href="#i-doc"/></svg><span>Sprawdzian</span></button>
         <button class="nav-item" data-nav="learn" id="btn-learn" title="Plan nauki i fiszki (Ctrl+L)"><svg><use href="#i-cap"/></svg><span>Nauka</span><span class="nav-count hidden" id="nav-learn-count"></span></button>
-        <button class="nav-item" data-nav="library" id="btn-library" title="Wszystkie sprawdziany (Ctrl+B)"><svg><use href="#i-library"/></svg><span>Biblioteka</span></button>
+        <button class="nav-item" data-nav="library" id="btn-library" title="Sprawdziany i zapisane materiały (Ctrl+B)"><svg><use href="#i-library"/></svg><span>Biblioteka</span></button>
         <button class="nav-item" data-nav="history" id="btn-history" title="Historia wyników (Ctrl+H)"><svg><use href="#i-chart"/></svg><span>Historia wyników</span></button>
         <button class="nav-item" data-nav="class" id="nav-class" title="Wiele tabletów naraz"><svg><use href="#i-users"/></svg><span>Klasa</span><span class="nav-live hidden" id="nav-class-live">na żywo</span></button>
         <button class="nav-item" data-nav="profiles" id="nav-profiles"><svg><use href="#i-medal"/></svg><span>Profile i odznaki</span></button>
@@ -121,6 +121,7 @@
                       <button class="btn" id="btn-folder"><svg class="ico"><use href="#i-folder"/></svg> Folder</button>
                     </div>
                   </div>
+                  <div id="mat-bar" class="mat-bar hidden"></div>
                   <div class="select-row hidden" id="select-row">
                     <span>Do sprawdzianu:</span>
                     <a href="#" data-sel="all">wszystkie</a>
@@ -319,9 +320,10 @@
         <section class="view hidden no-print" data-view="library" id="dlg-library">
           <div class="page">
             <div class="page-head">
-              <div><h1>Biblioteka sprawdzianów</h1><p class="lead" id="lib-info"></p></div>
+              <div><h1>Biblioteka</h1><p class="lead" id="lib-info"></p></div>
               <button class="btn" id="btn-open" title="Otwórz sprawdzian zapisany w pliku (Ctrl+O)"><svg class="ico"><use href="#i-open"/></svg> Otwórz z pliku…</button>
             </div>
+            <div class="segmented lib-tabs" id="lib-tabs"><button data-tab="tests" class="active"><svg class="ico"><use href="#i-doc"/></svg> Sprawdziany <span class="count" id="lib-n-tests">0</span></button><button data-tab="mats"><svg class="ico"><use href="#i-bookmark"/></svg> Materiały <span class="count" id="lib-n-mats">0</span></button></div>
             <div class="toolbar">
               <div class="search-wrap"><svg class="ico"><use href="#i-search"/></svg><input type="text" id="lib-q" class="search" placeholder="Szukaj: tytuł, temat, przedmiot, treść pytań…" autocomplete="off" /></div>
               <select id="lib-subject" class="select"></select>
@@ -528,6 +530,20 @@
   </div>
 
   <!-- ======== HASŁO RODZICA ======== -->
+  <div id="modal-mat" class="modal hidden no-print">
+    <div class="modal-box narrow">
+      <h2 id="mat-dlg-title">Zapisz materiał</h2>
+      <p id="mat-dlg-info"></p>
+      <label class="field-label" for="mat-name">Nazwa</label>
+      <input type="text" id="mat-name" maxlength="80" autocomplete="off" placeholder="np. Angielski Unit 3" />
+      <div id="mat-error" class="error-text"></div>
+      <div class="modal-actions">
+        <button class="btn ghost" id="btn-mat-cancel">Anuluj</button>
+        <button class="btn primary" id="btn-mat-ok">Zapisz</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-pass" class="modal hidden no-print">
     <div class="modal-box narrow">
       <h2 id="pass-title">Klucz odpowiedzi</h2>
@@ -566,6 +582,7 @@
         <li><b>Odpytywanie na głos</b> (Ctrl+U, menu „Rozwiąż inaczej”) – program czyta pytania, a dziecko odpowiada mówiąc albo klikając; od razu słyszy, czy dobrze. W trybie „Rozwiąż” przy zadaniach są przyciski: głośnik (czyta zadanie) i mikrofon (odpowiedź głosem). Ustawienia: Narzędzia → Głos – czytanie i mikrofon. Rozpoznawanie mowy pobiera się raz i działa bez internetu. Sprawdziany z angielskiego (Ustawienia → Język sprawdzianu) czyta angielski głos, a dziecko odpowiada po angielsku.</li>
         <li><b>Nauka</b> (Ctrl+L) – plan nauki przed sprawdzianem (codzienna kartkówka i próbny sprawdzian) oraz fiszki z powtórkami.</li>
         <li><b>Biblioteka</b> (Ctrl+B) – każdy sprawdzian zapisuje się sam; wyszukiwanie po tytule, temacie, przedmiocie i treści pytań.</li>
+        <li><b>Zapisane materiały</b> – strony podręcznika możesz zapisać pod nazwą, np. „Angielski Unit 3” albo „Historia – Filip – starożytna Grecja” (karta „Materiał” → „Zapisz materiał…”). Potem dodane lub usunięte strony zapisują się same. Materiał otworzysz jednym kliknięciem na ekranie „Nowy sprawdzian” albo w Bibliotece → Materiały – razem z przedmiotem, klasą i językiem.</li>
         <li><b>Historia wyników</b> (Ctrl+H) – wszystkie podejścia z wykresem postępów i skutecznością w rodzajach zadań.</li>
         <li><b>Klasa</b> – wiele tabletów z jednym kodem, wyniki na żywo, najczęstsze błędy, zestawienie do Excela.</li>
         <li><b>Profile i odznaki</b> – osobna historia, odznaki i seria dni nauki dla każdego dziecka. Profil wybierasz na dole paska bocznego.</li>
@@ -584,6 +601,7 @@
   <script src="features2.js"></script>
   <script src="features3.js"></script>
   <script src="features4.js"></script>
+  <script src="materials.js"></script>
   <script src="voice.js"></script>
   <script src="shell.js"></script>
 </body>

@@ -1003,6 +1003,8 @@ async function generate(opts = {}) {
       const kindLabel = s.testLang === "en" ? (s.kind === "sprawdzian" ? "Test" : "Quiz") : s.kind === "sprawdzian" ? "Sprawdzian" : "Kartkówka";
       const topic = ready[0].analysis.title || s.subject || "";
       state.test = { title: opts.title || (topic ? `${kindLabel} – ${topic.replace(/^\d+\.?\s*/, "")}` : kindLabel), subject: s.subject || "", lang: s.testLang, questions: [] };
+      // sprawdzian z zapisanego materiału pamięta jego nazwę (widać ją w Bibliotece)
+      if (state.material && !opts.pages) Object.assign(state.test, { material: state.material.name, materialId: state.material.id });
     }
     state.test.pageHashes = ready.map((p) => p.hash);
     resetSolve();
