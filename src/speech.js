@@ -199,7 +199,11 @@ async function ensureServer(k) {
   stop();
   if (!binReady() || !modelReady(k)) throw new Error("Rozpoznawanie mowy nie jest jeszcze pobrane.");
   const port = await freePort();
-  const args = ["-m", modelPath(k), "--host", "127.0.0.1", "--port", String(port), "-l", "pl", "-t", String(threads()), "-bs", "1", "-bo", "1"];
+  // Ścieżka względem katalogu serwera (..\ggml-….bin), nie pełna: whisper.cpp czyta argumenty jako UTF-8,
+  // a Windows podaje je w stronie kodowej systemu – polskie litery w ścieżce (np. „Generator sprawdzianów”,
+  // nazwa użytkownika „Łukasz”) psuły się i serwer padał przy wczytywaniu modelu. Katalog roboczy procesu
+  // Windows przekazuje poprawnie (Unicode), więc względna, czysto ASCII-owa ścieżka zawsze trafia w plik.
+  const args = ["-m", path.relative(BIN_DIR(), modelPath(k)), "--host", "127.0.0.1", "--port", String(port), "-l", "pl", "-t", String(threads()), "-bs", "1", "-bo", "1"];
   const proc = spawn(SERVER_EXE(), args, { cwd: BIN_DIR(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   const me = { proc, port, model: k, log: "", exited: false };
   const keep = (d) => (me.log = (me.log + d.toString()).slice(-4000));
