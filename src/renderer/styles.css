@@ -785,7 +785,8 @@ input.date { width: 100%; height: 38px; border: 1px solid var(--line-2); border-
 .st-prog { font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .st-bar { height: 3px; background: var(--hover); overflow: hidden; }
 .st-bar div { height: 100%; background: var(--accent); transition: width .3s; }
-.st-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 20px; }
+.st-stage { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 22px; padding: 20px; }
+.st-stage > * { flex-shrink: 0; }
 .st-card { position: relative; width: min(680px, 92vw); height: min(360px, 50vh); border: none; padding: 0; background: transparent; perspective: 1400px; cursor: pointer; }
 .st-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 30px; border-radius: var(--radius-lg); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow-lg); backface-visibility: hidden; transition: transform .45s cubic-bezier(.3, .7, .3, 1); text-align: center; }
 .st-back { transform: rotateY(180deg); }
@@ -864,7 +865,8 @@ input.date { width: 100%; height: 38px; border: 1px solid var(--line-2); border-
 
 /* ---- odpytywanie (pełny ekran) ---- */
 .vx-overlay .st-title svg { color: var(--accent); }
-.vx-stage { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 28px 20px 24px; }
+.vx-stage { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 28px 20px 24px; }
+.vx-stage > * { flex-shrink: 0; }
 .vx-card { width: min(760px, 100%); padding: 26px 28px; border-radius: var(--radius-lg); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .vx-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .vx-qhead { margin-top: 8px; color: var(--ink-2); font-size: 14px; }
@@ -922,6 +924,15 @@ input.date { width: 100%; height: 38px; border: 1px solid var(--line-2); border-
 .vx-intro p { line-height: 1.55; margin: 0 0 14px; }
 .vx-intro .field-label { margin-top: 4px; }
 .vx-toggles { display: grid; gap: 4px; margin: 14px 0 4px; }
+@media (max-height: 760px) {
+  .st-stage { padding: 12px 20px; }
+  .vx-intro { padding: 20px 26px; }
+  .vx-intro .vx-ico { display: none; }
+  .vx-intro h2 { margin-top: 0; }
+  .vx-intro p { margin-bottom: 10px; }
+  .vx-toggles { margin-top: 10px; }
+  .vx-row.center { margin-top: 14px; }
+}
 .vx-toggles .check { align-items: flex-start; }
 .vx-toggles .check input { margin-top: 2px; }
 .vx-toggles .check.off { opacity: .55; }
