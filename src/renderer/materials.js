@@ -173,6 +173,7 @@ async function openMaterial(id) {
   state.settings.instrPl = Boolean(st.instrPl);
   state.settings.subject = st.subject || "";
   state.settings.grade = st.grade || "";
+  state.langPinned = langPagesSig(); // język zapisany w materiale – automatyka go nie zmienia
   bindSettingsValues();
   state.material = { id, name: data.name || (meta && meta.name) || "Materiał", createdAt: (meta && meta.createdAt) || new Date().toISOString() };
   matSig = matSignature();

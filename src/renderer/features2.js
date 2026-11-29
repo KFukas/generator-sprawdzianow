@@ -204,6 +204,7 @@ function studentTest(t = state.test) {
     title: t.title + (t.groups ? ` – grupa ${t.group}` : ""),
     subject: t.subject || state.settings.subject || "",
     lang: testLangOf(t),
+    slang: speechLangs(t), // języki czytania na głos (z treści sprawdzianu)
     timeLimit: timeLimit(),
     questions: t.questions.map((q) => {
       const f = fmtOf(q);

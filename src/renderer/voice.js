@@ -115,7 +115,17 @@ const VOX_TXT = {
   },
 };
 /** Fragmenty do czytania: def – język, gdy nie da się rozpoznać; w sprawdzianie z angielskiego cytaty czytane po angielsku. */
-const voxParts = (text, def, quoted = contentLang()) => QuizGame.speechParts(String(text || "").split(BLANK).join("___"), def, quoted);
+const voxParts = (text, def, quoted = speechLangs().cl) => QuizGame.speechParts(String(text || "").split(BLANK).join("___"), def, quoted);
+/** Język listy w zadaniu (odpowiedzi, kolumna par, ramka) – z jej treści, z polecenia albo domyślny. */
+const voxCol = (q, list, def, other) => QuizGame.colLang(list, q.question, def, other);
+/** Język odpowiedzi ucznia (rozpoznawanie mowy): język odpowiedzi do wyboru / wyrazów z ramki; prawda/fałsz – jak litery na kartce. */
+function voxAnswerLang(q, kind, k, def = speechLangs().cl, tl = tfLetters()[0] === "T" ? "en" : "pl") {
+  if (kind === "abc") return voxCol(q, q.options, def);
+  if (kind === "match") return voxCol(q, q.right, def, voxCol(q, q.left, def));
+  if (kind === "gap") return voxCol(q, [...(q.bank || []), q.items[k].answer], def);
+  if (kind === "tf") return tl;
+  return def;
+}
 const voxJoin = (...groups) => {
   const out = [];
   for (const p of groups.flat(Infinity)) {
@@ -130,13 +140,26 @@ const voxJoin = (...groups) => {
 /** Zadanie do przeczytania (tryb „Rozwiąż”): polecenia w języku poleceń, treść w języku sprawdzianu. */
 function voxTaskText(q, i, t = state.test) {
   const f = fmtOf(q);
-  const il = instrLang(t), cl = contentLang(t), T = VOX_TXT[il];
+  const { il, cl } = speechLangs(t), T = VOX_TXT[il];
   const P = (x, def) => voxParts(voxDot(x), def, cl);
+  const C = (list, other) => voxCol(q, list, cl, other);
   const head = voxJoin(i != null ? [{ text: `${T.task} ${i + 1}.`, lang: il }] : [], P(q.question, il));
-  if (f === "abc") return voxJoin(head, q.options.map((o, k) => P(`${letter(k)}: ${o}`, cl)));
-  if (f === "tf") return voxJoin(head, q.statements.map((s, k) => P(`${k + 1}. ${s.text}`, cl)));
-  if (f === "match") return voxJoin(head, q.left.map((l, k) => P(`${k + 1}. ${l}`, cl)), [{ text: T.choose, lang: il }], q.right.map((r, j) => P(`${letter(j)}: ${r}`, cl)));
-  if (f === "gap") return voxJoin(head, q.bank ? [{ text: T.bank, lang: il }, { text: q.bank.join(", ") + ".", lang: cl }] : [], q.items.map((g, k) => P(`${k + 1}. ${g.text}`, cl)));
+  if (f === "abc") {
+    const ol = C(q.options);
+    return voxJoin(head, q.options.map((o, k) => P(`${letter(k)}: ${o}`, ol)));
+  }
+  if (f === "tf") {
+    const sl = C(q.statements.map((x) => x.text));
+    return voxJoin(head, q.statements.map((s, k) => P(`${k + 1}. ${s.text}`, sl)));
+  }
+  if (f === "match") {
+    const ll = C(q.left), rl = C(q.right, ll);
+    return voxJoin(head, q.left.map((l, k) => P(`${k + 1}. ${l}`, ll)), [{ text: T.choose, lang: il }], q.right.map((r, j) => P(`${letter(j)}: ${r}`, rl)));
+  }
+  if (f === "gap") {
+    const gl = C(q.items.map((x) => x.text));
+    return voxJoin(head, q.bank ? [{ text: T.bank, lang: il }, { text: q.bank.join(", ") + ".", lang: C(q.bank) }] : [], q.items.map((g, k) => P(`${k + 1}. ${g.text}`, gl)));
+  }
   return head;
 }
 
@@ -425,7 +448,7 @@ function voxGapText(said, answer, bank) {
 function voxPromptFor(q, kind, k) {
   const parts = [q.question];
   if (kind === "abc") parts.push(q.options.join(", "));
-  if (kind === "tf") parts.push(q.statements[k].text, contentLang() === "en" ? "True or false?" : "Prawda czy fałsz?");
+  if (kind === "tf") parts.push(q.statements[k].text, (oral ? oral.tl : voxAnswerLang(q, "tf", k)) === "en" ? "True or false?" : "Prawda czy fałsz?");
   if (kind === "match") parts.push(q.left[k], q.right.join(", "));
   if (kind === "gap") parts.push(voxBlank(q.items[k].text), q.bank ? q.bank.join(", ") : "");
   return parts.filter(Boolean).join(". ");
@@ -462,7 +485,7 @@ async function voxSolveMic(b, qid) {
   const r = await voxHear(voxPromptFor(q, kind === "open" ? "open" : "gap", k), {
     onState: (s) => voxSetBtn(b, s === "listening" ? "rec" : "busy"),
     onLevel: (lvl) => b.style.setProperty("--lvl", lvl.toFixed(2)),
-  }, contentLang());
+  }, voxAnswerLang(q, kind === "open" ? "open" : "gap", k));
   voxSetBtn(b, "");
   b.style.removeProperty("--lvl");
   if (!r) return;
@@ -515,7 +538,9 @@ function oralLabel(st) {
   if (oral.il === "en") return { abc: "Choose the answer", tf: "True or false?", match: "What matches?", gap: "Fill in the gap", open: "Answer in your own words" }[st.kind];
   return { abc: "Wybierz odpowiedź", tf: "Prawda czy fałsz?", match: "Co pasuje?", gap: "Uzupełnij lukę", open: "Odpowiedz własnymi słowami" }[st.kind];
 }
-const oralTruth = (v) => VOX_TXT[oral.cl].truth[v ? 0 : 1];
+const oralTruth = (v) => VOX_TXT[oral.tl].truth[v ? 0 : 1];
+/** Język odpowiedzi w kroku odpytywania (rozpoznawanie, „true” / „prawda”, podpowiedzi). */
+const oralLang = (st) => (st.kind === "tf" ? oral.tl : st.kind === "open" ? oral.cl : voxAnswerLang(st.q, st.kind, st.k, oral.cl, oral.tl));
 function oralPrompt(st) {
   const q = st.q;
   if (st.kind === "tf") return q.statements[st.k].text;
@@ -529,12 +554,19 @@ const oralOptions = (st) => (st.kind === "abc" ? st.q.options : st.kind === "mat
 function oralSpeech(st) {
   const q = st.q, il = oral.il, cl = oral.cl, T = VOX_TXT[il];
   const P = (x, def) => voxParts(voxDot(x), def, cl);
+  const C = (list, other) => voxCol(q, list, cl, other);
   const say = (text) => [{ text, lang: il }];
   const intro = st.first && st.kind !== "abc" && st.kind !== "open" ? P(q.question, il) : [];
-  if (st.kind === "abc") return voxJoin(P(q.question, il), q.options.map((o, k) => P(`${letter(k)}: ${o}`, cl)));
-  if (st.kind === "tf") return voxJoin(st.first ? intro : say(T.tf), P(q.statements[st.k].text, cl));
-  if (st.kind === "match") return voxJoin(intro, say(T.match), P(q.left[st.k], cl), q.right.map((r, j) => P(`${letter(j)}: ${r}`, cl)));
-  if (st.kind === "gap") return voxJoin(intro, st.first && q.bank ? [...say(T.bank), { text: q.bank.join(", ") + ".", lang: cl }] : [], say(T.fill), P(q.items[st.k].text, cl));
+  if (st.kind === "abc") {
+    const ol = C(q.options);
+    return voxJoin(P(q.question, il), q.options.map((o, k) => P(`${letter(k)}: ${o}`, ol)));
+  }
+  if (st.kind === "tf") return voxJoin(st.first ? intro : say(T.tf), P(q.statements[st.k].text, C(q.statements.map((x) => x.text))));
+  if (st.kind === "match") {
+    const ll = C(q.left), rl = C(q.right, ll);
+    return voxJoin(intro, say(T.match), P(q.left[st.k], ll), q.right.map((r, j) => P(`${letter(j)}: ${r}`, rl)));
+  }
+  if (st.kind === "gap") return voxJoin(intro, st.first && q.bank ? [...say(T.bank), { text: q.bank.join(", ") + ".", lang: C(q.bank) }] : [], say(T.fill), P(q.items[st.k].text, C(q.items.map((x) => x.text))));
   return P(q.question, il);
 }
 
@@ -567,8 +599,10 @@ async function startOral() {
   if (!s.finished && Object.keys(s.answers).length && !(await window.api.confirm("Zacząć odpytywanie na głos?", "Odpowiedzi zaczęte w trybie „Rozwiąż” zostaną wyczyszczone.", "Zacznij"))) return;
   await voxRefresh();
   if (typeof closeMenus === "function") closeMenus();
-  // il – język poleceń (czytanie), cl – język odpowiedzi (rozpoznawanie, prawda/true); cl można zmienić na starcie
-  oral = { steps: oralSteps(t), pos: 0, phase: "intro", token: 0, name: profileName() || s.name || "", heard: "", note: "", val: null, ok: null, retries: 0, test: t, il: instrLang(t), cl: contentLang(t) };
+  // il – język poleceń (czytanie), cl – język treści i odpowiedzi otwartych, tl – prawda/fałsz (jak litery na kartce);
+  // przy zadaniach zamkniętych rozpoznawanie słucha w języku odpowiedzi do wyboru. cl i tl można zmienić na starcie.
+  const sl = speechLangs(t);
+  oral = { steps: oralSteps(t), pos: 0, phase: "intro", token: 0, name: profileName() || s.name || "", heard: "", note: "", val: null, ok: null, retries: 0, test: t, il: sl.il, cl: sl.cl, tl: tfLetters(t)[0] === "T" ? "en" : "pl" };
   $("#voice-overlay").classList.remove("hidden");
   oralRender();
   if (voxSttReady()) window.api.voiceWarm(vox.prefs.model);
@@ -620,7 +654,7 @@ async function oralListen() {
         el.classList.toggle("voiced", voiced);
       }
     },
-  }, oral.cl);
+  }, oralLang(st));
   if (!oral || oral.token !== token) return;
   if (!r) return oralSetPhase("wait");
   if (r.error) {
@@ -647,14 +681,14 @@ async function oralHeard(text) {
   }
   let val = null;
   if (st.kind === "abc" || st.kind === "match") val = voxPickOption(text, oralOptions(st));
-  if (st.kind === "tf") val = voxPickTruth(text, oral.cl);
+  if (st.kind === "tf") val = voxPickTruth(text, oral.tl);
   if (st.kind === "gap") {
     val = voxGapText(text, st.q.items[st.k].answer, st.q.bank);
     // luka z ramką: słowo spoza ramki to najpewniej błąd rozpoznawania – raz prosimy o powtórzenie
     if (st.q.bank && !st.q.bank.includes(val) && oral.retries < 1) val = null;
   }
   if (val == null || val === "") {
-    const en = oral.cl === "en", kind = st.kind === "tf" ? "tf" : st.kind === "gap" ? "gap" : "choice";
+    const en = oralLang(st) === "en", kind = st.kind === "tf" ? "tf" : st.kind === "gap" ? "gap" : "choice";
     const hint = { tf: en ? "Powiedz „true” albo „false”." : "Powiedz „prawda” albo „fałsz”.", gap: st.q.bank ? "Powiedz jedno ze słów z ramki." : en ? "Powiedz brakujące słowo po angielsku." : "Powiedz brakujące słowo.", choice: en ? "Powiedz literę, na przykład „B”, albo całą odpowiedź po angielsku." : "Powiedz literę, na przykład „be”, albo całą odpowiedź." }[kind];
     const token = oralSetPhase("wait", { heard: text, note: `Nie wiem, którą odpowiedź wybierasz. ${hint} Możesz też kliknąć.` });
     if (oral.retries++ < 1 && vox.prefs.autoListen) {
@@ -682,7 +716,8 @@ async function oralAnswer(val, heard = "") {
   const token = oralSetPhase("feedback", { heard, val, ok });
   const T = VOX_TXT[oral.il];
   const praise = T.praise[Math.floor(Math.random() * T.praise.length)];
-  const full = await voxSay(ok ? [{ text: praise, lang: oral.il }] : voxJoin([{ text: T.wrong, lang: oral.il }], voxParts(voxDot(oralRight(st)), oral.cl, oral.cl)));
+  const al = oralLang(st);
+  const full = await voxSay(ok ? [{ text: praise, lang: oral.il }] : voxJoin([{ text: T.wrong, lang: oral.il }], voxParts(voxDot(oralRight(st)), al, al)));
   if (full && oral && oral.token === token && vox.prefs.autoListen && voxSttReady()) setTimeout(() => oral && oral.token === token && oralNext(), ok ? 500 : 1500);
 }
 
@@ -742,7 +777,7 @@ function oralAnswersHtml(st) {
     return `<div class="vx-opts">${oralOptions(st).map((o, k) => `<button class="vx-opt ${cls(k)}" data-vx="pick" data-k="${k}" ${locked ? "disabled" : ""}><span class="vx-l">${letter(k)}</span><span>${esc(o)}</span></button>`).join("")}</div>`;
   if (st.kind === "tf") {
     const c = (v) => (locked && oral.val === v ? (oral.ok === false ? "bad" : "ok") : "") + (locked && oral.ok === false && st.q.statements[st.k].truth === v ? " right" : "");
-    const en = oral.cl === "en";
+    const en = oral.tl === "en";
     return `<div class="vx-opts tf"><button class="vx-opt ${c(true)}" data-vx="tf" data-v="1" ${locked ? "disabled" : ""}><span class="vx-l">${en ? "T" : "P"}</span><span>${en ? "True" : "Prawda"}</span></button><button class="vx-opt ${c(false)}" data-vx="tf" data-v="0" ${locked ? "disabled" : ""}><span class="vx-l">F</span><span>${en ? "False" : "Fałsz"}</span></button></div>`;
   }
   if (st.kind === "gap") {
@@ -832,7 +867,7 @@ function oralRender() {
       ${oralStatusHtml(st)}
       <div class="vx-foot">
         <button class="btn ghost" data-vx="repeat"><svg class="ico"><use href="#i-volume"/></svg> Przeczytaj jeszcze raz</button>
-        <span class="muted small">Skróty: litery A–D, ${oral.cl === "en" ? "T/F" : "P/F"} · Enter – dalej · Esc – zakończ</span>
+        <span class="muted small">Skróty: litery A–D, ${oral.tl === "en" ? "T/F" : "P/F"} · Enter – dalej · Esc – zakończ</span>
         ${oral.phase === "feedback" || oral.phase === "saved" ? "" : `<button class="btn ghost" data-vx="skip">Pomiń</button>`}
       </div>
     </div>`;
@@ -847,7 +882,7 @@ $("#voice-overlay").addEventListener("click", async (e) => {
   if (a === "close") return closeOral();
   if (a === "setup") return openVoiceSetup();
   if (a === "lang") {
-    oral.cl = b.dataset.lang === "en" ? "en" : "pl";
+    oral.cl = oral.tl = b.dataset.lang === "en" ? "en" : "pl";
     return oralRender();
   }
   if (a === "begin") {

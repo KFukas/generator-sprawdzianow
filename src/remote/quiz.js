@@ -121,22 +121,66 @@
   // ---- język fragmentów tekstu (polski / angielski) – żeby czytał właściwy głos
   const PL_W = new Set("w z na się nie jest są że co jak czy oraz od po za dla ten ta te tego który która które słowo słowa zdanie zdania wybierz uzupełnij odpowiedź odpowiedz połącz oceń zaznacz wpisz napisz przetłumacz popraw jaki jaka jakie gdzie kiedy dlaczego ile ma mają był była prawda fałsz luka zadanie poprawną poprawne poprawny formę wyrazy ramki znaczy znaczenie".split(" "));
   const EN_W = new Set("the an is are was were be of and in at for with you he she it we they my your his her our their this that these those what where when why how who which does did don't doesn't have has had can can't will would not yes there here from by about every some any true false goes like likes i'm it's she's he's isn't aren't usually always never".split(" "));
-  /** "pl", "en" albo null (nie wiadomo). */
-  function guessLang(text) {
-    const s = String(text || "");
-    if (/[ąćęłńśźż]/i.test(s)) return "pl";
-    let pl = 0, en = 0;
+  // kształt słowa: cechy typowo angielskie (+) i typowo polskie (–) – dla pojedynczych słów bez polskich znaków
+  const SHAPE = [
+    [/[qvx]/, 1.5], [/th/, 1.5], [/sh/, 1], [/ck/, 1.2], [/(ee|oo|ea|oa|ai|ou)/, 1], [/au/, 0.5], [/ow$/, 1], [/ing$/, 2], [/(tion|sion)s?$/, 2],
+    [/ght/, 2], [/^wh/, 2], [/(ff|ss|tt|pp|bb|gg|dd|ll|rr|mm)/, 1], [/[aeo]y/, 1.2], [/(ous|ful|less|ness|able|ive|ize|ise|ly)$/, 1], [/ment$/, 0.6],
+    [/([aeiou]|n)ce$/, 1.2], [/er$/, 0.5], [/[^aeiouy]e$/, 0.6], [/[^s]s$/, 0.6], [/'(s|t|re|ve|ll|d|m)$/, 3],
+    [/(sz|cz|rz|dz)/, -1.6], [/(ych|ymi|ami|owi|ego|emu|nie|cie|dzie|ii)$/, -1.6], [/[aeiouy]j/, -1.5], [/w[bcdfgjkptz]/, -1.2],
+    [/^(prze|przy|roz)/, -1.5], [/[^aeiou]i$/, -0.8],
+  ];
+  /** Punkty języka: > 0 – angielski, < 0 – polski (polskie znaki, słowa funkcyjne, kształt słów). */
+  function langScore(text) {
+    const s = String(text || "").replace(/[’ʼ`]/g, "'");
+    let score = -4 * (s.match(/[ąćęłńóśźż]/gi) || []).length;
     for (const raw of s.split(/[^A-Za-zÀ-ž']+/)) {
       if (!raw) continue;
       if (raw === "I") {
-        en++;
+        score += 2;
         continue;
       }
       const w = raw.toLowerCase();
-      if (PL_W.has(w)) pl++;
-      if (EN_W.has(w)) en++;
+      const fw = (PL_W.has(w) ? -2 : 0) + (EN_W.has(w) ? 2 : 0);
+      if (fw) {
+        score += fw;
+        continue;
+      }
+      if (w.length < 3 || /[ąćęłńóśźż]/.test(w)) continue;
+      for (const [rx, v] of SHAPE) if (rx.test(w)) score += v;
     }
-    return en > pl ? "en" : pl > en ? "pl" : null;
+    return score;
+  }
+  /** "pl", "en" albo null (nie wiadomo). */
+  function guessLang(text) {
+    const v = langScore(text);
+    return v >= 1 ? "en" : v <= -1 ? "pl" : null;
+  }
+  /** Wspólny język listy (odpowiedzi do wyboru, kolumna par, wyrazy z ramki); def – gdy nie wiadomo. */
+  function listLang(items, def) {
+    let sum = 0, en = 0, pl = 0;
+    for (const it of items || []) {
+      const v = langScore(it);
+      sum += Math.max(-4, Math.min(4, v));
+      if (v >= 1) en++;
+      else if (v <= -1) pl++;
+    }
+    if (pl > en && sum < 0) return "pl";
+    if (en > pl && sum > 0) return "en";
+    return sum >= 1.5 ? "en" : sum <= -1.5 ? "pl" : def;
+  }
+  /**
+   * Język listy w zadaniu: z treści listy, a gdy się nie da – z polecenia („po polsku”, „co znaczy” / „po angielsku”).
+   * other – język drugiej kolumny w dopasowaniu („Połącz angielskie słowa z polskimi”), def – domyślny.
+   */
+  function colLang(items, question, def, other) {
+    const l = listLang(items, null);
+    if (l) return l;
+    const h = String(question || "");
+    const en = /po angielsku|angielsk/i.test(h), pl = /po polsku|polsk|co znaczy|przetłumacz/i.test(h);
+    if (other && en && pl) return other === "en" ? "pl" : "en";
+    if (pl && !en) return "pl";
+    if (en && !pl) return "en";
+    return def;
   }
   /**
    * Fragmenty do czytania: [{ text, lang }]. def – język, gdy nie da się rozpoznać; quoted – język cytatów
@@ -168,13 +212,18 @@
     return out;
   }
 
-  /** Pytanie quizu do przeczytania: [{ text, lang }] (polecenie w języku poleceń, treść w języku sprawdzianu). */
+  /**
+   * Pytanie quizu do przeczytania: [{ text, lang }] (polecenie w języku poleceń, treść w języku sprawdzianu).
+   * it.sp – języki czytania wyliczone z treści: { c – treść, p – pytanie, o – odpowiedzi do wyboru }.
+   */
   function spoken(it) {
-    const cl = it.lang === "en" ? "en" : "pl", il = it.ilang === "en" ? "en" : "pl";
+    const sp = it.sp || {};
+    const cl = sp.c || (it.lang === "en" ? "en" : "pl"), il = it.ilang === "en" ? "en" : "pl";
+    const ol = sp.o || listLang(it.options, cl);
     const parts = [];
     if (it.sub) parts.push(...speechParts(dot(it.sub), il, cl));
-    parts.push(...speechParts(dot(it.prompt), it.plang === "en" ? "en" : it.plang === "pl" ? "pl" : il, cl));
-    if (it.kind === "choice") (it.options || []).forEach((o, k) => parts.push(...speechParts(`${LETTERS[k]}: ${dot(o)}`, cl, cl)));
+    parts.push(...speechParts(dot(it.prompt), sp.p || (it.plang === "en" ? "en" : it.plang === "pl" ? "pl" : il), cl));
+    if (it.kind === "choice") (it.options || []).forEach((o, k) => parts.push(...speechParts(`${LETTERS[k]}: ${dot(o)}`, ol, cl)));
     const merged = [];
     for (const p of parts) {
       const last = merged[merged.length - 1];
@@ -434,5 +483,5 @@
     };
   }
 
-  return { norm, isCorrect, points, multiplier, tally, mount, spoken, speechParts, guessLang };
+  return { norm, isCorrect, points, multiplier, tally, mount, spoken, speechParts, guessLang, langScore, listLang, colLang };
 });

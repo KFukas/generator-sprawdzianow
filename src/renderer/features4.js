@@ -11,33 +11,43 @@ function buildQuizItems(t) {
   const items = [];
   const lang = contentLang(t), ilang = instrLang(t);
   const en = ilang === "en";
+  // języki czytania na głos – z treści (także w sprawdzianie oznaczonym jako polski, a z angielskimi słowami)
+  const { il: sil, cl: scl } = speechLangs(t);
   for (const q of t.questions) {
     const f = fmtOf(q);
     const fig = q.figures && q.figures[0] ? q.figures[0].cropUrl : null;
-    if (f === "abc") items.push({ kind: "choice", prompt: q.question, plang: ilang, options: q.options.slice(), answer: q.correct, answerText: q.options[q.correct], figure: fig, limit: 20 });
-    if (f === "tf") for (const s of q.statements) items.push({ kind: "tf", sub: en ? "True or false?" : "Prawda czy fałsz?", prompt: s.text, answer: Boolean(s.truth), answerText: s.truth ? (lang === "en" ? "True" : "Prawda") : lang === "en" ? "False" : "Fałsz", limit: 12 });
-    if (f === "match")
+    const C = (list, other) => QuizGame.colLang(list, q.question, scl, other);
+    if (f === "abc") items.push({ kind: "choice", prompt: q.question, plang: ilang, options: q.options.slice(), answer: q.correct, answerText: q.options[q.correct], figure: fig, limit: 20, sp: { c: scl, p: sil, o: C(q.options) } });
+    if (f === "tf") {
+      const sp = { c: scl, p: C(q.statements.map((x) => x.text)) };
+      for (const s of q.statements) items.push({ kind: "tf", sub: en ? "True or false?" : "Prawda czy fałsz?", prompt: s.text, answer: Boolean(s.truth), answerText: s.truth ? (lang === "en" ? "True" : "Prawda") : lang === "en" ? "False" : "Fałsz", limit: 12, sp });
+    }
+    if (f === "match") {
+      const ll = C(q.left), sp = { c: scl, p: ll, o: C(q.right, ll) };
       q.left.forEach((l, i) => {
         const right = q.right[q.answers[i]];
         const options = shuffle([right, ...shuffle(q.right.filter((r) => r !== right)).slice(0, 3)]);
-        items.push({ kind: "choice", sub: en ? "What matches?" : "Co pasuje?", prompt: l, options, answer: options.indexOf(right), answerText: right, limit: 20 });
+        items.push({ kind: "choice", sub: en ? "What matches?" : "Co pasuje?", prompt: l, options, answer: options.indexOf(right), answerText: right, limit: 20, sp });
       });
-    if (f === "gap")
+    }
+    if (f === "gap") {
+      const sp = { c: scl, p: C(q.items.map((x) => x.text)), o: q.bank ? C(q.bank) : scl };
       q.items.forEach((g) => {
         const prompt = String(g.text).replace(BLANK, "_____");
         const others = q.bank ? uniq(q.bank.filter((w) => normAns(w) !== normAns(g.answer))) : [];
         if (others.length) {
           const options = shuffle([g.answer, ...shuffle(others).slice(0, 3)]);
-          items.push({ kind: "choice", sub: en ? "Fill in the gap" : "Uzupełnij lukę", prompt, options, answer: options.indexOf(g.answer), answerText: g.answer, limit: 20 });
-        } else items.push({ kind: "type", sub: en ? "Type the missing word" : "Wpisz brakujące słowo", prompt, answer: g.answer, answerText: g.answer, limit: 30 });
+          items.push({ kind: "choice", sub: en ? "Fill in the gap" : "Uzupełnij lukę", prompt, options, answer: options.indexOf(g.answer), answerText: g.answer, limit: 20, sp });
+        } else items.push({ kind: "type", sub: en ? "Type the missing word" : "Wpisz brakujące słowo", prompt, answer: g.answer, answerText: g.answer, limit: 30, sp });
       });
+    }
   }
   return shuffle(items)
     .slice(0, 30)
     .map((it) => ({ lang, ilang, plang: lang, ...it }));
 }
 /** Pytanie dla tabletu – bez odpowiedzi. */
-const publicQuizItem = ({ kind, sub, prompt, options, figure, limit, lang, ilang, plang }) => ({ kind, sub, prompt, options, figure, limit, lang, ilang, plang });
+const publicQuizItem = ({ kind, sub, prompt, options, figure, limit, lang, ilang, plang, sp }) => ({ kind, sub, prompt, options, figure, limit, lang, ilang, plang, sp });
 
 /** Wynik quizu do historii. */
 async function recordQuiz(t, sum, items, extra = {}) {

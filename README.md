@@ -3,7 +3,7 @@
 Aplikacja dla rodziców i nauczycieli. Robisz telefonem zdjęcia stron podręcznika, a program układa z nich **kartkówkę lub sprawdzian** z kluczem odpowiedzi.
 
 - **Rodzaje zadań:** otwarte, zamknięte ABC, prawda/fałsz, dopasowania i luki w zdaniach, w dowolnym miksie.
-- **Sprawdziany z angielskiego:** z angielskiego podręcznika powstaje sprawdzian po angielsku (słownictwo, gramatyka, rozumienie tekstu) – w całości po angielsku albo z poleceniami po polsku dla młodszych dzieci. Zadania czyta angielski głos, a dziecko odpowiada po angielsku: mówiąc, klikając albo pisząc.
+- **Sprawdziany z angielskiego:** z angielskiego podręcznika powstaje sprawdzian po angielsku (słownictwo, gramatyka, rozumienie tekstu) – w całości po angielsku albo z poleceniami po polsku dla młodszych dzieci. Zadania czyta angielski głos, a dziecko odpowiada po angielsku: mówiąc, klikając albo pisząc. Program sam rozpoznaje, które fragmenty są angielskie – także pojedyncze słowa w polskim poleceniu („Co znaczy „boring”?”) i odpowiedzi do wyboru – i czyta je angielskim głosem. Język sprawdzianu ustawia się sam, gdy strony są po angielsku, i jest zapamiętywany.
 - **Grafiki ze stron:** ilustracje z podręcznika trafiają do zadań bez podpisów, a napisy na rysunkach, które zdradzałyby odpowiedź, są zasłaniane.
 - **Rozwiązywanie na komputerze:** dziecko zaznacza odpowiedzi w programie, zadania zamknięte są sprawdzane automatycznie, a rodzic ocenia pytania otwarte – z podpowiedzią oceny od AI.
 - **Powtórka błędów:** po rozwiązaniu jednym kliknięciem powstaje powtórka – te same błędne zadania albo nowe zadania z pomylonych zagadnień.
@@ -219,7 +219,7 @@ Program ma pasek boczny z sekcjami: **Sprawdzian**, **Nauka**, **Biblioteka**, *
 
 1. **Nowy sprawdzian** (sekcja „Sprawdzian”):
    - **Materiał** – dodaj zdjęcia stron, plik PDF albo cały folder (albo przeciągnij pliki). AI czyta strony w tle i zapamiętuje je na stałe. Kliknięciem zaznaczasz strony do sprawdzianu. **Zapisz materiał…** (Ctrl+Shift+S) zapisuje strony pod nazwą, np. „Angielski Unit 3”; potem dodane, usunięte albo obrócone strony zapisują się same. Zapisane materiały otwierasz jednym kliknięciem nad listą stron albo w Bibliotece → Materiały (Ctrl+Shift+M) – razem z przedmiotem, klasą i językiem. „Zamknij” zaczyna od pustej listy, a materiał zostaje zapisany.
-   - **Ustawienia** – rodzaj (kartkówka / sprawdzian), język (polski albo angielski; przy angielskim do wyboru polecenia po polsku), poziom, liczba i rodzaje zadań, grafiki, klasa i przedmiot. „Więcej ustawień”: limit czasu, zagadnienia, wydruk.
+   - **Ustawienia** – rodzaj (kartkówka / sprawdzian), język (polski albo angielski – ustawia się sam według przeczytanych stron; przy angielskim do wyboru polecenia po polsku), poziom, liczba i rodzaje zadań, grafiki, klasa i przedmiot. „Więcej ustawień”: limit czasu, zagadnienia, wydruk.
    - **Generuj sprawdzian** (Ctrl+G).
 2. **Poprawki** – kliknij w tekst, aby go zmienić. Po najechaniu na zadanie: **Inne zadanie** (AI podmienia zadanie), kolejność, punkty, linie, grafika (kadrowanie, rozmiar), usunięcie. Do materiału i ustawień wracasz przyciskiem „Materiał i ustawienia” (Ctrl+M).
 3. Nad kartką są trzy zakładki:

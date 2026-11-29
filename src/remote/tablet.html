@@ -156,19 +156,28 @@ function say(input) {
 const contentLang = () => (T && (T.lang === "en" || T.lang === "en-pl") ? "en" : "pl");
 const instrLang = () => (T && T.lang === "en" ? "en" : "pl");
 function spokenTask(q, n) {
-  const il = instrLang(), cl = contentLang();
+  // języki czytania: z programu (wyliczone z treści), a w starszych wersjach – z języka sprawdzianu
+  const sl = (T && T.slang) || {};
+  const il = sl.il === "en" || sl.il === "pl" ? sl.il : instrLang(), cl = sl.cl === "en" || sl.cl === "pl" ? sl.cl : contentLang();
   const P = (x, def) => QuizGame.speechParts(dot(x), def, cl);
+  const C = (list, other) => QuizGame.colLang(list, q.question, cl, other);
   const W = il === "en" ? { task: "Task", choose: "Choose from:", bank: "Words in the box:" } : { task: "Zadanie", choose: "Do wyboru:", bank: "Wyrazy do wyboru:" };
   const out = [{ text: W.task + " " + n + ".", lang: il }, ...P(q.question, il)];
-  if (q.format === "abc") q.options.forEach((o, k) => out.push(...P(LETTERS[k] + ": " + o, cl)));
-  else if (q.format === "tf") q.statements.forEach((s, k) => out.push(...P((k + 1) + ". " + s, cl)));
-  else if (q.format === "match") {
-    q.left.forEach((l, k) => out.push(...P((k + 1) + ". " + l, cl)));
+  if (q.format === "abc") {
+    const ol = C(q.options);
+    q.options.forEach((o, k) => out.push(...P(LETTERS[k] + ": " + o, ol)));
+  } else if (q.format === "tf") {
+    const sl2 = C(q.statements);
+    q.statements.forEach((s, k) => out.push(...P((k + 1) + ". " + s, sl2)));
+  } else if (q.format === "match") {
+    const ll = C(q.left), rl = C(q.right, ll);
+    q.left.forEach((l, k) => out.push(...P((k + 1) + ". " + l, ll)));
     out.push({ text: W.choose, lang: il });
-    q.right.forEach((r, j) => out.push(...P(LETTERS[j] + ": " + r, cl)));
+    q.right.forEach((r, j) => out.push(...P(LETTERS[j] + ": " + r, rl)));
   } else if (q.format === "gap") {
-    if (q.bank) out.push({ text: W.bank, lang: il }, { text: q.bank.join(", ") + ".", lang: cl });
-    q.items.forEach((it, k) => out.push(...P((k + 1) + ". " + it.before + " ___ " + it.after, cl)));
+    if (q.bank) out.push({ text: W.bank, lang: il }, { text: q.bank.join(", ") + ".", lang: C(q.bank) });
+    const gl = C(q.items.map((it) => it.before + " " + it.after));
+    q.items.forEach((it, k) => out.push(...P((k + 1) + ". " + it.before + " ___ " + it.after, gl)));
   }
   return out;
 }

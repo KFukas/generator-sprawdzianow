@@ -371,7 +371,43 @@ function pageStatus(p) {
   return "";
 }
 
+/** Język przeczytanych stron (z odczytów AI): "en", "pl" albo null. */
+function pagesLang(pages) {
+  let en = 0, pl = 0;
+  for (const p of pages) {
+    const a = p.analysis;
+    if (!a) continue;
+    for (const s of `${a.title || ""}\n${a.text || ""}`.split(/(?<=[.!?…])\s+|\n+/)) {
+      const g = QuizGame.guessLang(s);
+      if (g === "en") en++;
+      else if (g === "pl") pl++;
+    }
+  }
+  if (en + pl < 6) return null;
+  return en >= 2 * pl ? "en" : pl >= 2 * en ? "pl" : null;
+}
+const langPagesSig = () => state.pages.filter((p) => p.selected && p.analysis).map((p) => p.hash).join(",");
+let langAutoSig = "";
+/** Strony po angielsku → „Język sprawdzianu: Angielski” (i odwrotnie) – raz dla danego zestawu stron, chyba że wybrano ręcznie. */
+function autoTestLang() {
+  const sig = langPagesSig();
+  if (!sig || sig === langAutoSig) return;
+  langAutoSig = sig;
+  if (state.langPinned === sig) return;
+  const d = pagesLang(state.pages.filter((p) => p.selected && p.analysis));
+  if (!d || d === (state.settings.lang === "en" ? "en" : "pl")) return;
+  state.settings.lang = d;
+  if (d === "en" && !state.settings.subject) state.settings.subject = "język angielski";
+  if (d === "pl" && state.settings.subject === "język angielski") state.settings.subject = "";
+  bindSettingsValues();
+  persistPrefs();
+  const note = $("#lang-note");
+  note.textContent = d === "en" ? "Ustawione samo – strony są po angielsku." : "Ustawione samo – strony są po polsku.";
+  note.classList.remove("hidden");
+}
+
 function renderThumbs() {
+  autoTestLang();
   const n = state.pages.length;
   $("#dropzone").classList.toggle("hidden", n > 0);
   $("#select-row").classList.toggle("hidden", n === 0);
@@ -549,6 +585,10 @@ function bindSettings() {
       state.settings[name] = b.dataset.value;
       if (name === "kind") state.settings.count = b.dataset.value === "sprawdzian" ? 12 : 6;
       if (name === "lang" && b.dataset.value === "en" && !state.settings.subject) state.settings.subject = "język angielski";
+      if (name === "lang") {
+        state.langPinned = langPagesSig();
+        $("#lang-note").classList.add("hidden");
+      }
       bindSettingsValues();
       persistPrefs();
       updateGenerateButton();
@@ -607,8 +647,8 @@ let prefsTimer;
 function persistPrefs() {
   clearTimeout(prefsTimer);
   prefsTimer = setTimeout(() => {
-    const { kind, difficulty, count, figures, grade, formats, timeLimit } = state.settings;
-    window.api.savePrefs({ kind, difficulty, count, figures, grade, formats, timeLimit });
+    const { kind, difficulty, count, figures, grade, formats, timeLimit, lang, instrPl } = state.settings;
+    window.api.savePrefs({ kind, difficulty, count, figures, grade, formats, timeLimit, lang, instrPl });
   }, 400);
 }
 
@@ -1158,6 +1198,28 @@ const testLangOf = (t = state.test) => (t && (t.lang === "en" || t.lang === "en-
 const contentLang = (t = state.test) => (testLangOf(t) === "pl" ? "pl" : "en");
 const instrLang = (t = state.test) => (testLangOf(t) === "en" ? "en" : "pl");
 const tfLetters = (t = state.test) => (contentLang(t) === "en" ? ["T", "F"] : ["P", "F"]);
+/**
+ * Języki czytania i rozpoznawania mowy { il – polecenia, cl – treść }. Sprawdzian oznaczony jako polski, ale z treścią
+ * po angielsku (np. polskie polecenia i angielskie słowa do wyboru), czyta się jak angielski z poleceniami po polsku.
+ */
+function speechLangs(t = state.test) {
+  if (!t || !t.questions || testLangOf(t) !== "pl") return { il: instrLang(t), cl: contentLang(t) };
+  let en = 0, pl = 0, qen = 0, qpl = 0;
+  const count = (x) => {
+    const g = QuizGame.guessLang(x);
+    if (g === "en") en++;
+    else if (g === "pl") pl++;
+  };
+  for (const q of t.questions) {
+    const g = QuizGame.guessLang(String(q.question || "").replace(/„[^”]*”|“[^”]*”|"[^"]*"/g, " "));
+    if (g === "en") qen++;
+    else if (g === "pl") qpl++;
+    for (const x of [...(q.options || []), ...(q.left || []), ...(q.right || []), ...(q.bank || [])]) count(x);
+    for (const x of q.statements || []) count(x.text);
+    for (const x of q.items || []) count(x.text);
+  }
+  return en >= 4 && en >= 2 * pl ? { il: qen > qpl ? "en" : "pl", cl: "en" } : { il: "pl", cl: "pl" };
+}
 const letter = (i) => LETTERS[i] || "?";
 
 // Skala ocen – typowe progi procentowe w szkole podstawowej
