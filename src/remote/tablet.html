@@ -120,20 +120,30 @@ function hush() {
   try { speechSynthesis.cancel(); } catch (e) {}
   document.querySelectorAll(".say.on").forEach((b) => b.classList.remove("on"));
 }
-function say(text) {
+const voiceFor = (lang) => {
+  try {
+    const vs = speechSynthesis.getVoices();
+    return vs.find((v) => new RegExp("^" + lang + "([-_]|$)", "i").test(v.lang)) || null;
+  } catch (e) {
+    return null;
+  }
+};
+/** Czyta na głos: tekst (po polsku) albo fragmenty [{ text, lang }] – każdy właściwym głosem. */
+function say(input) {
   hush();
   if (!TTS) return Promise.resolve(false);
   const tok = ++ttsTok;
-  const parts = String(text).replace(/\s+/g, " ").match(/[^.!?…;:]+[.!?…;:]*\s*/g) || [String(text)];
-  let voice = null;
-  try { voice = speechSynthesis.getVoices().find((v) => /^pl([-_]|$)/i.test(v.lang)) || null; } catch (e) {}
+  const chunks = (Array.isArray(input) ? input : [{ text: input, lang: "pl" }]).flatMap((p) =>
+    (String(p.text).replace(/\s+/g, " ").match(/[^.!?…;:]+[.!?…;:]*\s*/g) || [String(p.text)]).map((text) => ({ text, lang: p.lang === "en" ? "en" : "pl" })));
   return new Promise((resolve) => {
     let k = 0;
     const next = () => {
       if (tok !== ttsTok) return resolve(false);
-      if (k >= parts.length) return resolve(true);
-      const u = new SpeechSynthesisUtterance(parts[k++]);
-      u.lang = voice ? voice.lang : "pl-PL";
+      if (k >= chunks.length) return resolve(true);
+      const c = chunks[k++];
+      const voice = voiceFor(c.lang);
+      const u = new SpeechSynthesisUtterance(c.text);
+      u.lang = voice ? voice.lang : c.lang === "en" ? "en-US" : "pl-PL";
       if (voice) u.voice = voice;
       u.onend = next;
       u.onerror = next;
@@ -142,14 +152,25 @@ function say(text) {
     next();
   });
 }
+// język sprawdzianu: "pl", "en" (cały po angielsku), "en-pl" (polecenia po polsku, treść po angielsku)
+const contentLang = () => (T && (T.lang === "en" || T.lang === "en-pl") ? "en" : "pl");
+const instrLang = () => (T && T.lang === "en" ? "en" : "pl");
 function spokenTask(q, n) {
-  const blank = (s) => String(s || "").replace(/_{3,}|…{2,}/g, " … luka … ");
-  let t = "Zadanie " + n + ". " + dot(blank(q.question)) + " ";
-  if (q.format === "abc") t += q.options.map((o, k) => LETTERS[k] + ": " + dot(o)).join(" ");
-  else if (q.format === "tf") t += q.statements.map((s, k) => (k + 1) + ". " + dot(s)).join(" ");
-  else if (q.format === "match") t += q.left.map((l, k) => (k + 1) + ". " + dot(l)).join(" ") + " Do wyboru: " + q.right.map((r, j) => LETTERS[j] + ": " + dot(r)).join(" ");
-  else if (q.format === "gap") t += (q.bank ? "Wyrazy do wyboru: " + q.bank.join(", ") + ". " : "") + q.items.map((it, k) => (k + 1) + ". " + dot(it.before + " … luka … " + it.after)).join(" ");
-  return t;
+  const il = instrLang(), cl = contentLang();
+  const P = (x, def) => QuizGame.speechParts(dot(x), def, cl);
+  const W = il === "en" ? { task: "Task", choose: "Choose from:", bank: "Words in the box:" } : { task: "Zadanie", choose: "Do wyboru:", bank: "Wyrazy do wyboru:" };
+  const out = [{ text: W.task + " " + n + ".", lang: il }, ...P(q.question, il)];
+  if (q.format === "abc") q.options.forEach((o, k) => out.push(...P(LETTERS[k] + ": " + o, cl)));
+  else if (q.format === "tf") q.statements.forEach((s, k) => out.push(...P((k + 1) + ". " + s, cl)));
+  else if (q.format === "match") {
+    q.left.forEach((l, k) => out.push(...P((k + 1) + ". " + l, cl)));
+    out.push({ text: W.choose, lang: il });
+    q.right.forEach((r, j) => out.push(...P(LETTERS[j] + ": " + r, cl)));
+  } else if (q.format === "gap") {
+    if (q.bank) out.push({ text: W.bank, lang: il }, { text: q.bank.join(", ") + ".", lang: cl });
+    q.items.forEach((it, k) => out.push(...P((k + 1) + ". " + it.before + " ___ " + it.after, cl)));
+  }
+  return out;
 }
 function sayButton(q, n) {
   if (!TTS) return null;
@@ -205,7 +226,7 @@ function renderTask(q, n) {
     box.append(h("div", { class: "opts" }, q.statements.map((st, k) => {
       const v = a ? a[k] : undefined;
       return h("div", { class: "tf-row" }, h("span", { class: "t" }, (k + 1) + ". " + st),
-        h("button", { class: "pf" + (v === true ? " sel" : ""), disabled: done, onclick: () => { setPart(q, k, true); render(); } }, "P"),
+        h("button", { class: "pf" + (v === true ? " sel" : ""), disabled: done, onclick: () => { setPart(q, k, true); render(); } }, contentLang() === "en" ? "T" : "P"),
         h("button", { class: "pf" + (v === false ? " sel" : ""), disabled: done, onclick: () => { setPart(q, k, false); render(); } }, "F"));
     })));
   } else if (q.format === "match") {
@@ -261,7 +282,7 @@ function render() {
   const head = h("div", { class: "head" }, h("div", { class: "sub" }, T.subject || "Sprawdzian"), h("h1", {}, T.title),
     h("input", { class: "name", placeholder: "Twoje imię", value: S.name, disabled: Boolean(S.submitted), oninput: (e) => { S.name = e.target.value; save(); } }),
     !S.submitted && T.questions.some((q) => q.format === "open" || q.format === "gap")
-      ? h("div", { class: "hint" }, (TTS ? "Przycisk z głośnikiem czyta zadanie na głos. " : "") + "Odpowiedzi możesz też dyktować – dotknij mikrofonu na klawiaturze.")
+      ? h("div", { class: "hint" }, (TTS ? "Przycisk z głośnikiem czyta zadanie na głos. " : "") + "Odpowiedzi możesz też dyktować – dotknij mikrofonu na klawiaturze." + (contentLang() === "en" ? " Do dyktowania po angielsku przełącz klawiaturę na język angielski." : ""))
       : TTS && !S.submitted ? h("div", { class: "hint" }, "Przycisk z głośnikiem czyta zadanie na głos.") : null);
   app.append(head);
   if (S.submitted) app.append(resultCard());

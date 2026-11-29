@@ -9,16 +9,18 @@ const commaNum = (x) => String(Math.round(x * 10) / 10).replace(".", ",");
 /** Pytania quizu z zadań zamkniętych: każde zdanie P/F, para i luka to osobne, szybkie pytanie. */
 function buildQuizItems(t) {
   const items = [];
+  const lang = contentLang(t), ilang = instrLang(t);
+  const en = ilang === "en";
   for (const q of t.questions) {
     const f = fmtOf(q);
     const fig = q.figures && q.figures[0] ? q.figures[0].cropUrl : null;
-    if (f === "abc") items.push({ kind: "choice", prompt: q.question, options: q.options.slice(), answer: q.correct, answerText: q.options[q.correct], figure: fig, limit: 20 });
-    if (f === "tf") for (const s of q.statements) items.push({ kind: "tf", sub: "Prawda czy fałsz?", prompt: s.text, answer: Boolean(s.truth), answerText: s.truth ? "Prawda" : "Fałsz", limit: 12 });
+    if (f === "abc") items.push({ kind: "choice", prompt: q.question, plang: ilang, options: q.options.slice(), answer: q.correct, answerText: q.options[q.correct], figure: fig, limit: 20 });
+    if (f === "tf") for (const s of q.statements) items.push({ kind: "tf", sub: en ? "True or false?" : "Prawda czy fałsz?", prompt: s.text, answer: Boolean(s.truth), answerText: s.truth ? (lang === "en" ? "True" : "Prawda") : lang === "en" ? "False" : "Fałsz", limit: 12 });
     if (f === "match")
       q.left.forEach((l, i) => {
         const right = q.right[q.answers[i]];
         const options = shuffle([right, ...shuffle(q.right.filter((r) => r !== right)).slice(0, 3)]);
-        items.push({ kind: "choice", sub: "Co pasuje?", prompt: l, options, answer: options.indexOf(right), answerText: right, limit: 20 });
+        items.push({ kind: "choice", sub: en ? "What matches?" : "Co pasuje?", prompt: l, options, answer: options.indexOf(right), answerText: right, limit: 20 });
       });
     if (f === "gap")
       q.items.forEach((g) => {
@@ -26,14 +28,16 @@ function buildQuizItems(t) {
         const others = q.bank ? uniq(q.bank.filter((w) => normAns(w) !== normAns(g.answer))) : [];
         if (others.length) {
           const options = shuffle([g.answer, ...shuffle(others).slice(0, 3)]);
-          items.push({ kind: "choice", sub: "Uzupełnij lukę", prompt, options, answer: options.indexOf(g.answer), answerText: g.answer, limit: 20 });
-        } else items.push({ kind: "type", sub: "Wpisz brakujące słowo", prompt, answer: g.answer, answerText: g.answer, limit: 30 });
+          items.push({ kind: "choice", sub: en ? "Fill in the gap" : "Uzupełnij lukę", prompt, options, answer: options.indexOf(g.answer), answerText: g.answer, limit: 20 });
+        } else items.push({ kind: "type", sub: en ? "Type the missing word" : "Wpisz brakujące słowo", prompt, answer: g.answer, answerText: g.answer, limit: 30 });
       });
   }
-  return shuffle(items).slice(0, 30);
+  return shuffle(items)
+    .slice(0, 30)
+    .map((it) => ({ lang, ilang, plang: lang, ...it }));
 }
 /** Pytanie dla tabletu – bez odpowiedzi. */
-const publicQuizItem = ({ kind, sub, prompt, options, figure, limit }) => ({ kind, sub, prompt, options, figure, limit });
+const publicQuizItem = ({ kind, sub, prompt, options, figure, limit, lang, ilang, plang }) => ({ kind, sub, prompt, options, figure, limit, lang, ilang, plang });
 
 /** Wynik quizu do historii. */
 async function recordQuiz(t, sum, items, extra = {}) {
@@ -381,7 +385,7 @@ async function classAiGrade() {
   renderClass();
   try {
     for (let i = 0; i < items.length; i += 20) {
-      const res = await window.api.gradeOpen(items.slice(i, i + 20), { subject: t.subject || state.settings.subject, grade: state.settings.grade });
+      const res = await window.api.gradeOpen(items.slice(i, i + 20), { subject: t.subject || state.settings.subject, grade: state.settings.grade, testLang: testLangOf(t) });
       if (!res.ok) {
         toast(res.error, true);
         break;
@@ -684,7 +688,7 @@ async function explainMistakes() {
     const res = await window.api.aiTask("explain", {
       items: wrong.map((q) => ({ id: q.id, question: questionText(q), student: studentAnswerText(q, s), correct: answerText(q) })),
       material: pages.map((p) => ({ title: p.analysis.title, text: (p.analysis.text || "").slice(0, Math.max(1500, Math.floor(8000 / Math.max(1, pages.length)))) })),
-      settings: { subject: t.subject || state.settings.subject, grade: state.settings.grade },
+      settings: { subject: t.subject || state.settings.subject, grade: state.settings.grade, testLang: testLangOf(t) },
     });
     if (!res.ok) return toast(res.error, true);
     s.explanations = s.explanations || {};

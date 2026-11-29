@@ -52,12 +52,39 @@ const TEST_SCHEMA = {
   required: ["title", "tasks"],
 };
 
-const TYPE_RULES = {
+const TYPE_RULES_PL = {
   open: `"open" – pytanie otwarte. W "q" treść pytania, w "answer" wzorcowa odpowiedź (1–3 zdania). Pozostałe tablice puste.`,
   abc: `"abc" – zadanie zamknięte. W "q" pytanie, w "options" dokładnie 4 RÓŻNE odpowiedzi (krótkie, w tej samej formie gramatycznej), w "correct" numer poprawnej (0–3). Błędne odpowiedzi mają być wiarygodne, ale jednoznacznie błędne.`,
   tf: `"tf" – prawda/fałsz. W "q" wpisz: "Oceń, czy zdania są prawdziwe. Zaznacz P lub F.", w "statements" 4 RÓŻNE zdania (pole "t") z oceną "p" (true = prawda). Dwa zdania prawdziwe, dwa fałszywe – fałszywe mają brzmieć wiarygodnie.`,
   match: `"match" – dopasowanie. W "q" polecenie (np. "Połącz pojęcia z ich opisami."), w "pairs" 4 pary: "l" – pojęcie, "r" – pasujący do niego opis.`,
   gap: `"gap" – uzupełnianie luk. W "q" polecenie "Uzupełnij zdania.", w "gaps" 4 zdania z tekstu, w których brakujące słowo zastąpiono znakami "___" (pole "t"), a w "a" brakujące słowo w poprawnej formie.`,
+};
+// sprawdzian z angielskiego: polecenia po angielsku ("en") albo po polsku ("en-pl"), treść zawsze po angielsku
+const TYPE_RULES_EN = {
+  open: `"open" – pytanie otwarte po angielsku. W "q" pytanie, w "answer" wzorcowa odpowiedź po angielsku (1–2 proste zdania). Pozostałe tablice puste.`,
+  abc: `"abc" – zadanie zamknięte. W "q" pytanie lub zdanie z luką "___" (np. słownictwo, gramatyka, zrozumienie tekstu), w "options" dokładnie 4 RÓŻNE odpowiedzi po angielsku (krótkie, w tej samej formie), w "correct" numer poprawnej (0–3). Błędne odpowiedzi wiarygodne, ale jednoznacznie błędne.`,
+  tf: `"tf" – true/false. W "q" wpisz: "True or false? Mark T or F.", w "statements" 4 RÓŻNE zdania po angielsku (pole "t") z oceną "p" (true = prawda). Dwa prawdziwe, dwa fałszywe.`,
+  match: `"match" – dopasowanie. W "q" polecenie (np. "Match the words with their meanings."), w "pairs" 4 pary po angielsku: "l" – słowo lub początek zdania, "r" – pasujące znaczenie, definicja lub zakończenie.`,
+  gap: `"gap" – luki. W "q" polecenie "Fill in the gaps.", w "gaps" 4 zdania po angielsku, w których brakujące słowo zastąpiono znakami "___" (pole "t"), a w "a" brakujące słowo w poprawnej formie.`,
+};
+const TYPE_RULES_ENPL = {
+  ...TYPE_RULES_EN,
+  open: `"open" – pytanie otwarte. W "q" polecenie po polsku (np. "Odpowiedz po angielsku: …" z angielskim pytaniem), w "answer" wzorcowa odpowiedź po angielsku (1–2 proste zdania). Pozostałe tablice puste.`,
+  abc: `"abc" – zadanie zamknięte. W "q" polecenie po polsku i angielska treść (np. "Wybierz poprawną formę: She ___ to school every day."), w "options" dokładnie 4 RÓŻNE odpowiedzi po angielsku, w "correct" numer poprawnej (0–3).`,
+  tf: `"tf" – true/false. W "q" wpisz: "Oceń, czy zdania są prawdziwe. Zaznacz T (true) lub F (false).", w "statements" 4 RÓŻNE zdania po angielsku (pole "t") z oceną "p" (true = prawda). Dwa prawdziwe, dwa fałszywe.`,
+  match: `"match" – dopasowanie. W "q" polecenie po polsku (np. "Połącz słowa z ich znaczeniem."), w "pairs" 4 pary: "l" – angielskie słowo lub wyrażenie, "r" – jego znaczenie (po polsku albo po angielsku) lub zakończenie zdania po angielsku.`,
+  gap: `"gap" – luki. W "q" polecenie "Uzupełnij zdania.", w "gaps" 4 zdania po angielsku, w których brakujące słowo zastąpiono znakami "___" (pole "t"), a w "a" brakujące angielskie słowo w poprawnej formie.`,
+};
+const TYPE_RULES = TYPE_RULES_PL;
+const typeRules = (lang) => (lang === "en" ? TYPE_RULES_EN : lang === "en-pl" ? TYPE_RULES_ENPL : TYPE_RULES_PL);
+/** Język sprawdzianu: "pl" (domyślnie), "en" (cały po angielsku), "en-pl" (polecenia po polsku, treść po angielsku). */
+const testLang = (settings) => (["en", "en-pl"].includes(settings && settings.testLang) ? settings.testLang : "pl");
+const LANG_RULES = {
+  pl: "",
+  en: `- JĘZYK: to sprawdzian z JĘZYKA ANGIELSKIEGO. Cały sprawdzian – tytuł, polecenia, pytania, odpowiedzi, zdania, wyrazy i wzorcowe odpowiedzi – napisz PO ANGIELSKU, prostym językiem dopasowanym do poziomu ucznia. Sprawdzaj słownictwo, gramatykę i rozumienie tekstu z materiału.
+`,
+  "en-pl": `- JĘZYK: to sprawdzian z JĘZYKA ANGIELSKIEGO dla polskiego ucznia. Polecenia (pole "q") i tytuł napisz PO POLSKU, a całą treść ćwiczeń – zdania, odpowiedzi do wyboru, wyrazy, zdania z lukami, pary i wzorcowe odpowiedzi – PO ANGIELSKU. Sprawdzaj słownictwo, gramatykę i rozumienie tekstu z materiału.
+`,
 };
 
 const LEVELS = {
@@ -74,7 +101,9 @@ function buildTestPrompt({ pages, figures, plan, settings, avoid }) {
     : "(brak)";
   const planText = plan.map((p, i) => `${i + 1}. ${p.type}${p.figure ? " – dotyczy ilustracji (wybierz numer w polu figure)" : ""}`).join("\n");
   const used = new Set(plan.map((p) => p.type));
-  return `Jesteś doświadczonym nauczycielem. Przygotuj ${kind} po polsku${settings.grade ? ` dla ucznia: ${settings.grade}` : ""}${settings.subject ? `, przedmiot: ${settings.subject}` : ""}.
+  const lang = testLang(settings);
+  const rules = typeRules(lang);
+  return `Jesteś doświadczonym nauczycielem. Przygotuj ${kind} ${lang === "pl" ? "po polsku" : "z języka angielskiego"}${settings.grade ? ` dla ucznia: ${settings.grade}` : ""}${settings.subject ? `, przedmiot: ${settings.subject}` : ""}.
 Poziom trudności: ${LEVELS[settings.difficulty] || LEVELS.sredni}.
 
 ZASADY:
@@ -83,9 +112,9 @@ ZASADY:
 - Fragmenty tekstu, które wyglądają na błędnie odczytane lub bez sensu, pomiń.
 - Pole "figure": numer ilustracji z listy albo -1, jeśli zadanie nie dotyczy ilustracji. Uczeń zobaczy SAM obrazek, bez podpisu – pytanie może więc dotyczyć tego, co przedstawia. Odpowiedź NIE może dać się przeczytać z napisów widocznych na obrazku (lista przy ilustracji) – np. nie pytaj „która część rośliny jest w glebie”, jeśli na obrazku jest napis „korzeń”; zapytaj wtedy o funkcję, zależność albo coś, czego na obrazku nie napisano.
 - "points": 1 za proste zadanie, 2–3 za trudniejsze; dla tf, match, gap – 2.
-${settings.extra ? `- Skup się zwłaszcza na: ${settings.extra}.\n` : ""}${avoid && avoid.length ? `- NIE powtarzaj tych pytań: ${avoid.map((a) => `„${a}”`).join("; ")}.\n` : ""}
+${LANG_RULES[lang]}${settings.extra ? `- Skup się zwłaszcza na: ${settings.extra}.\n` : ""}${avoid && avoid.length ? `- NIE powtarzaj tych pytań: ${avoid.map((a) => `„${a}”`).join("; ")}.\n` : ""}
 RODZAJE ZADAŃ:
-${[...used].map((t) => "- " + TYPE_RULES[t]).join("\n")}
+${[...used].map((t) => "- " + rules[t]).join("\n")}
 
 UŁÓŻ DOKŁADNIE ${plan.length} ZADAŃ W TEJ KOLEJNOŚCI:
 ${planText}
@@ -96,7 +125,7 @@ ${figs}
 MATERIAŁ Z PODRĘCZNIKA:
 ${material}
 
-Odpowiedz w JSON: {"title": "tytuł sprawdzianu (np. Kartkówka – Biologia jako nauka)", "tasks": [...]}.`;
+Odpowiedz w JSON: {"title": "tytuł sprawdzianu (np. ${lang === "en" ? "Quiz – Unit 3: My day" : lang === "en-pl" ? "Kartkówka – Unit 3: My day" : "Kartkówka – Biologia jako nauka"})", "tasks": [...]}.`;
 }
 
 const GRADE_SCHEMA = {
@@ -124,7 +153,7 @@ ${String(it.answer || "").slice(0, 2000)}
   return `Jesteś życzliwym, ale rzetelnym nauczycielem${settings.subject ? ` przedmiotu ${settings.subject}` : ""}${settings.grade ? ` (uczeń: ${settings.grade})` : ""}.
 Oceń odpowiedzi ucznia na pytania otwarte. Dla każdego zadania podaj:
 - "id" – identyfikator zadania,
-- "points" – punkty od 0 do maksimum, co 0,5 pkt. Pełne punkty za odpowiedź zgodną merytorycznie z wzorcową (inne słowa są w porządku); częściowe – za odpowiedź niepełną; 0 – za błędną, pustą lub nie na temat. Błędy ortograficzne nie obniżają oceny.
+- "points" – punkty od 0 do maksimum, co 0,5 pkt. Pełne punkty za odpowiedź zgodną merytorycznie z wzorcową (inne słowa są w porządku); częściowe – za odpowiedź niepełną; 0 – za błędną, pustą lub nie na temat. ${testLang(settings) === "pl" ? "Błędy ortograficzne nie obniżają oceny." : "To nauka języka angielskiego: odpowiedź ma być po angielsku; błędy gramatyczne i w słownictwie, które zmieniają sens albo są rażące, obniżają ocenę o 0,5 pkt, drobne literówki nie."}
 - "comment" – jedno krótkie zdanie po polsku dla rodzica: co jest dobrze, czego brakuje.
 
 ${list}
@@ -162,7 +191,7 @@ Dla każdego zadania podaj:
 - "why" – 2–3 krótkie zdania: dlaczego poprawna odpowiedź jest poprawna i na czym polegała pomyłka,
 - "remember" – jedno zdanie, które pomoże zapamiętać (skojarzenie albo prosty przykład z życia),
 - "read" – co doczytać: temat lub śródtytuł z materiału poniżej (krótko, np. „Budowa korzenia – akapit o włośnikach”).
-Opieraj się na materiale z podręcznika – nie dodawaj wiadomości spoza niego.
+Opieraj się na materiale z podręcznika – nie dodawaj wiadomości spoza niego.${testLang(settings) !== "pl" ? "\nTo nauka języka angielskiego: wyjaśniaj po polsku, a angielskie słowa i zdania podawaj w oryginale (np. reguła gramatyczna z krótkim przykładem po angielsku)." : ""}
 
 ${list}
 
@@ -184,10 +213,14 @@ const CARDS_SCHEMA = {
 
 function buildCardsPrompt({ pages = [], count = 15, settings = {} }) {
   const material = pages.map((p, i) => `--- STRONA ${i + 1}${p.title ? ` (${p.title})` : ""} ---\n${p.text}`).join("\n\n").slice(0, 12000);
-  return `Przygotuj ${count} fiszek do nauki po polsku${settings.grade ? ` dla ucznia: ${settings.grade}` : ""}${settings.subject ? `, przedmiot: ${settings.subject}` : ""}, na podstawie materiału z podręcznika poniżej.
+  const en = testLang(settings) !== "pl";
+  return `Przygotuj ${count} fiszek do nauki ${en ? "języka angielskiego" : "po polsku"}${settings.grade ? ` dla ucznia: ${settings.grade}` : ""}${settings.subject ? `, przedmiot: ${settings.subject}` : ""}, na podstawie materiału z podręcznika poniżej.
 ZASADY:
-- "front" – pojęcie, nazwa albo krótkie pytanie (do 12 słów),
-- "back" – zwięzła definicja lub odpowiedź (1–2 zdania, do 30 słów), zgodna z materiałem,
+${en
+    ? `- "front" – angielskie słowo, zwrot albo krótkie zdanie z materiału,
+- "back" – polskie znaczenie, a po nim krótki przykład użycia po angielsku (do 20 słów),`
+    : `- "front" – pojęcie, nazwa albo krótkie pytanie (do 12 słów),
+- "back" – zwięzła definicja lub odpowiedź (1–2 zdania, do 30 słów), zgodna z materiałem,`}
 - najważniejsze pojęcia, definicje, fakty i zależności – każda fiszka o czymś innym,
 - tylko z materiału; fragmenty, które wyglądają na błędnie odczytane, pomiń.
 "title" – krótki tytuł zestawu (np. „Budowa rośliny”).
@@ -223,7 +256,7 @@ function buildPaperPrompt({ questions = [], pages = 1, settings = {} }) {
       const head = `### Zadanie ${i + 1} (id=${q.id})`;
       if (q.format === "abc")
         return `${head} – wybór jednej odpowiedzi. Pytanie: ${q.question}\nOdpowiedzi: ${q.options.map((o, k) => `${L[k]}. ${o}`).join(" | ")}\nUczeń zakreśla lub zaznacza literę. W "choice" wpisz wybraną literę (A–${L[q.options.length - 1]}) albo "" (brak zaznaczenia).`;
-      if (q.format === "tf") return `${head} – prawda/fałsz: tabela z kolumnami P i F. Zdania:\n${q.statements.map((s, k) => `${k + 1}. ${s}`).join("\n")}\nW "marks" podaj dla każdego zdania po kolei "P", "F" albo "" (brak zaznaczenia).`;
+      if (q.format === "tf") return `${head} – prawda/fałsz: tabela z kolumnami P (albo T – true) i F. Zdania:\n${q.statements.map((s, k) => `${k + 1}. ${s}`).join("\n")}\nW "marks" podaj dla każdego zdania po kolei "P" (prawda, także gdy kolumna nazywa się T), "F" albo "" (brak zaznaczenia).`;
       if (q.format === "match")
         return `${head} – dopasowanie. Przy każdym pojęciu jest kratka, w którą uczeń wpisuje literę opisu.\nPojęcia: ${q.left.map((l, k) => `${k + 1}. ${l}`).join(" | ")}\nOpisy: ${q.right.map((r, k) => `${L[k]}. ${r}`).join(" | ")}\nW "marks" podaj dla każdego pojęcia po kolei wpisaną literę albo "".`;
       if (q.format === "gap") return `${head} – luki w zdaniach (luka to „………………”). Zdania:\n${q.items.map((g, k) => `${k + 1}. ${g}`).join("\n")}\nW "marks" podaj po kolei wyrazy wpisane przez ucznia w luki, dokładnie tak, jak je napisał, albo "".`;

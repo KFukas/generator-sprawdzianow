@@ -149,6 +149,14 @@
                       </div>
                     </div>
                     <div class="field">
+                      <label class="field-label">Język sprawdzianu</label>
+                      <div class="segmented" data-name="lang">
+                        <button data-value="pl">Polski</button>
+                        <button data-value="en">Angielski</button>
+                      </div>
+                      <label class="check lang-instr hidden" id="instr-pl-wrap" title="Polecenia w zadaniach po polsku, a cała treść (zdania, odpowiedzi, słowa) po angielsku"><input type="checkbox" id="instr-pl" /> <span>Polecenia po polsku <span class="muted">– dla młodszych dzieci</span></span></label>
+                    </div>
+                    <div class="field">
                       <label class="field-label">Poziom trudności</label>
                       <div class="segmented" data-name="difficulty">
                         <button data-value="latwy">Łatwy</button>
@@ -555,7 +563,7 @@
         <li><b>Drukuj / PDF</b> (Ctrl+P, Ctrl+E). Sprawdzian i klucz drukują się osobno; na końcu jest podsumowanie punktów i skala ocen.</li>
         <li><b>Rozwiąż</b> (Ctrl+3) – dziecko rozwiązuje na komputerze. Po zakończeniu: wynik, „Wyjaśnij moje błędy”, powtórka błędów, a po podaniu hasła – podpowiedź oceny zadań otwartych z AI.</li>
         <li><b>Rozwiąż inaczej</b> (przycisk nad kartką): na tablecie lub telefonie (Ctrl+T), quiz-gra (Ctrl+J), tryb klasy oraz sprawdzanie wydrukowanej kartki ze zdjęcia (Ctrl+K).</li>
-        <li><b>Odpytywanie na głos</b> (Ctrl+U, menu „Rozwiąż inaczej”) – program czyta pytania, a dziecko odpowiada mówiąc albo klikając; od razu słyszy, czy dobrze. W trybie „Rozwiąż” przy zadaniach są przyciski: głośnik (czyta zadanie) i mikrofon (odpowiedź głosem). Ustawienia: Narzędzia → Głos – czytanie i mikrofon. Rozpoznawanie mowy pobiera się raz i działa bez internetu.</li>
+        <li><b>Odpytywanie na głos</b> (Ctrl+U, menu „Rozwiąż inaczej”) – program czyta pytania, a dziecko odpowiada mówiąc albo klikając; od razu słyszy, czy dobrze. W trybie „Rozwiąż” przy zadaniach są przyciski: głośnik (czyta zadanie) i mikrofon (odpowiedź głosem). Ustawienia: Narzędzia → Głos – czytanie i mikrofon. Rozpoznawanie mowy pobiera się raz i działa bez internetu. Sprawdziany z angielskiego (Ustawienia → Język sprawdzianu) czyta angielski głos, a dziecko odpowiada po angielsku.</li>
         <li><b>Nauka</b> (Ctrl+L) – plan nauki przed sprawdzianem (codzienna kartkówka i próbny sprawdzian) oraz fiszki z powtórkami.</li>
         <li><b>Biblioteka</b> (Ctrl+B) – każdy sprawdzian zapisuje się sam; wyszukiwanie po tytule, temacie, przedmiocie i treści pytań.</li>
         <li><b>Historia wyników</b> (Ctrl+H) – wszystkie podejścia z wykresem postępów i skutecznością w rodzajach zadań.</li>

@@ -88,6 +88,6 @@ contextBridge.exposeInMainWorld("api", {
   voiceCancel: () => ipcRenderer.invoke("voice:cancel"),
   voiceRemove: () => ipcRenderer.invoke("voice:remove"),
   voiceWarm: (model) => ipcRenderer.invoke("voice:warm", model),
-  voiceTranscribe: (wav, prompt, model) => ipcRenderer.invoke("voice:transcribe", { wav, prompt, model }),
+  voiceTranscribe: (wav, prompt, model, lang) => ipcRenderer.invoke("voice:transcribe", { wav, prompt, model, lang }),
   onVoiceProgress: listen("voice:progress"),
 });

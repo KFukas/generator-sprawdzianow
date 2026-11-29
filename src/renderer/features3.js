@@ -510,7 +510,7 @@ async function createDeck(pages, count) {
   const res = await window.api.aiTask("cards", {
     pages: pages.map((p) => ({ title: p.analysis.title, text: (p.analysis.text || "").slice(0, Math.max(1500, Math.floor(10000 / pages.length))) })),
     count,
-    settings: { grade: state.settings.grade, subject: state.settings.subject },
+    settings: { grade: state.settings.grade, subject: state.settings.subject, testLang: settingsLang() },
   });
   if (!res.ok) return toast(res.error, true), null;
   const cards = uniq(
@@ -895,6 +895,7 @@ async function createPlanFromForm() {
       id: newId("pl"),
       title,
       subject: state.settings.subject || "",
+      lang: settingsLang(),
       examDate,
       createdAt: new Date().toISOString(),
       profileId: prof.active || null,
@@ -932,7 +933,7 @@ async function startPlanDay(planId, idx) {
   closeDialog("dlg-learn");
   await generate({
     pages,
-    settings: { count: mock ? Math.max(8, Math.min(12, plan.perDay * 2)) : plan.perDay, kind: mock ? "sprawdzian" : "kartkowka", figures: pages.every((p) => p.url) ? state.settings.figures : "brak", extra },
+    settings: { count: mock ? Math.max(8, Math.min(12, plan.perDay * 2)) : plan.perDay, testLang: plan.lang || settingsLang(), kind: mock ? "sprawdzian" : "kartkowka", figures: pages.every((p) => p.url) ? state.settings.figures : "brak", extra },
     title: `${mock ? "Próbny sprawdzian" : `Plan nauki – dzień ${idx + 1} z ${plan.days.length}`} – ${topic}`,
     done: () => {
       state.test.planRef = { planId, day: idx };

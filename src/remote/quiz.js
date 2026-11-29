@@ -117,11 +117,71 @@
     s = String(s == null ? "" : s).trim();
     return !s ? "" : /[.?!:…]$/.test(s) ? s : s + ".";
   };
-  /** Tekst pytania do przeczytania na głos (luka = „luka”, odpowiedzi z literami). */
+
+  // ---- język fragmentów tekstu (polski / angielski) – żeby czytał właściwy głos
+  const PL_W = new Set("w z na się nie jest są że co jak czy oraz od po za dla ten ta te tego który która które słowo słowa zdanie zdania wybierz uzupełnij odpowiedź odpowiedz połącz oceń zaznacz wpisz napisz przetłumacz popraw jaki jaka jakie gdzie kiedy dlaczego ile ma mają był była prawda fałsz luka zadanie poprawną poprawne poprawny formę wyrazy ramki znaczy znaczenie".split(" "));
+  const EN_W = new Set("the an is are was were be of and in at for with you he she it we they my your his her our their this that these those what where when why how who which does did don't doesn't have has had can can't will would not yes there here from by about every some any true false goes like likes i'm it's she's he's isn't aren't usually always never".split(" "));
+  /** "pl", "en" albo null (nie wiadomo). */
+  function guessLang(text) {
+    const s = String(text || "");
+    if (/[ąćęłńśźż]/i.test(s)) return "pl";
+    let pl = 0, en = 0;
+    for (const raw of s.split(/[^A-Za-zÀ-ž']+/)) {
+      if (!raw) continue;
+      if (raw === "I") {
+        en++;
+        continue;
+      }
+      const w = raw.toLowerCase();
+      if (PL_W.has(w)) pl++;
+      if (EN_W.has(w)) en++;
+    }
+    return en > pl ? "en" : pl > en ? "pl" : null;
+  }
+  /**
+   * Fragmenty do czytania: [{ text, lang }]. def – język, gdy nie da się rozpoznać; quoted – język cytatów
+   * („apple”) i zdań bez rozpoznanych słów w sprawdzianie z angielskiego. Luka czytana jako „luka” / „blank”.
+   */
+  function speechParts(text, def, quoted) {
+    def = def === "en" ? "en" : "pl";
+    quoted = quoted === "en" ? "en" : def;
+    const out = [];
+    const push = (t, lang) => {
+      t = String(t).replace(/_{3,}|…{2,}/g, lang === "en" ? " … blank … " : " … luka … ").replace(/\s+/g, " ").trim();
+      if (!t || /^[\s.,:;!?…–-]*$/.test(t)) {
+        if (t && out.length) out[out.length - 1].text += t;
+        return;
+      }
+      const last = out[out.length - 1];
+      if (last && last.lang === lang) last.text += " " + t;
+      else out.push({ text: t, lang });
+    };
+    for (const part of String(text || "").split(/(„[^”]*”|“[^”]*”|"[^"]*")/)) {
+      if (!part) continue;
+      if (/^[„“"]/.test(part)) {
+        const inner = part.slice(1, -1);
+        push(inner, guessLang(inner) || quoted);
+        continue;
+      }
+      for (const piece of part.split(/(?<=[.!?…:;])\s+/)) push(piece, guessLang(piece) || (piece.replace(/[^A-Za-zÀ-ž]/g, "").length < 3 ? out.length ? out[out.length - 1].lang : def : def));
+    }
+    return out;
+  }
+
+  /** Pytanie quizu do przeczytania: [{ text, lang }] (polecenie w języku poleceń, treść w języku sprawdzianu). */
   function spoken(it) {
-    const prompt = String(it.prompt || "").replace(/_{3,}|…{2,}/g, " … luka … ");
-    const opts = it.kind === "choice" ? (it.options || []).map((o, k) => `${LETTERS[k]}: ${dot(o)}`).join(" ") : "";
-    return `${it.sub ? dot(it.sub) + " " : ""}${dot(prompt)} ${opts}`.trim();
+    const cl = it.lang === "en" ? "en" : "pl", il = it.ilang === "en" ? "en" : "pl";
+    const parts = [];
+    if (it.sub) parts.push(...speechParts(dot(it.sub), il, cl));
+    parts.push(...speechParts(dot(it.prompt), it.plang === "en" ? "en" : it.plang === "pl" ? "pl" : il, cl));
+    if (it.kind === "choice") (it.options || []).forEach((o, k) => parts.push(...speechParts(`${LETTERS[k]}: ${dot(o)}`, cl, cl)));
+    const merged = [];
+    for (const p of parts) {
+      const last = merged[merged.length - 1];
+      if (last && last.lang === p.lang) last.text += " " + p.text;
+      else merged.push({ ...p });
+    }
+    return merged;
   }
   const plural = (n, a, b, c) => (n === 1 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c);
 
@@ -242,16 +302,17 @@
         setTimeout(() => inp.focus(), 50);
         keys = null;
       } else {
-        const opts = it.kind === "tf" ? ["Prawda", "Fałsz"] : it.options;
+        const en = it.lang === "en";
+        const opts = it.kind === "tf" ? (en ? ["True", "False"] : ["Prawda", "Fałsz"]) : it.options;
         answers = h("div", { class: "qz-tiles" + (it.kind === "tf" ? " tf" : "") },
           opts.map((txt, k) => {
             const val = it.kind === "tf" ? k === 0 : k;
             return h("button", { class: `qz-tile c${it.kind === "tf" ? (k === 0 ? 2 : 3) : k % 4}`, "data-k": String(k), onclick: () => answer(val, k) },
-              h("span", { class: "qz-l" }, it.kind === "tf" ? (k === 0 ? "P" : "F") : LETTERS[k]), h("span", { class: "qz-t" }, txt));
+              h("span", { class: "qz-l" }, it.kind === "tf" ? (k === 0 ? (en ? "T" : "P") : "F") : LETTERS[k]), h("span", { class: "qz-t" }, txt));
           }));
         keys = (e) => {
           const key = e.key.toLowerCase();
-          if (it.kind === "tf" && (key === "p" || key === "f")) answer(key === "p", key === "p" ? 0 : 1);
+          if (it.kind === "tf" && (key === "p" || key === "t" || key === "f")) answer(key !== "f", key !== "f" ? 0 : 1);
           const k = "1234".indexOf(key) >= 0 ? "1234".indexOf(key) : "abcd".indexOf(key);
           if (it.kind !== "tf" && k >= 0 && k < opts.length) answer(k, k);
         };
@@ -373,5 +434,5 @@
     };
   }
 
-  return { norm, isCorrect, points, multiplier, tally, mount, spoken };
+  return { norm, isCorrect, points, multiplier, tally, mount, spoken, speechParts, guessLang };
 });

@@ -84,7 +84,7 @@ async function retrySame() {
   const wrong = wrongQuestions();
   if (!wrong.length || !(await confirmReplace("Rozwiązać ponownie błędne zadania"))) return;
   const t = state.test;
-  state.test = { title: `Powtórka – ${baseTitle(t.title)}`, subject: t.subject, questions: wrong.map(cloneShuffled), pageHashes: t.pageHashes };
+  state.test = { title: `Powtórka – ${baseTitle(t.title)}`, subject: t.subject, lang: t.lang, questions: wrong.map(cloneShuffled), pageHashes: t.pageHashes };
   resetSolve();
   state.view = "solve";
   state.keyUnlocked = false;
@@ -109,7 +109,7 @@ async function retryAi() {
   await generate({
     pages,
     plan,
-    settings: { count: plan.length, extra: `POWTÓRKA. Uczeń pomylił się w zadaniach: ${focus}. Ułóż NOWE zadania sprawdzające te same wiadomości (innymi słowami, z innymi przykładami) – nie kopiuj tych pytań` },
+    settings: { count: plan.length, testLang: testLangOf(t), extra: `POWTÓRKA. Uczeń pomylił się w zadaniach: ${focus}. Ułóż NOWE zadania sprawdzające te same wiadomości (innymi słowami, z innymi przykładami) – nie kopiuj tych pytań` },
     avoid: wrong.map((q) => q.question),
     title: `Powtórka – ${baseTitle(t.title)}`,
     done: () => {
@@ -454,7 +454,7 @@ async function aiGrade() {
     s.aiBusy = true;
     renderSolveKeepScroll();
     try {
-      const res = await window.api.gradeOpen(items, { subject: state.test.subject || state.settings.subject, grade: state.settings.grade });
+      const res = await window.api.gradeOpen(items, { subject: state.test.subject || state.settings.subject, grade: state.settings.grade, testLang: testLangOf(state.test) });
       if (!res.ok) toast(res.error, true);
       else {
         for (const g of res.grades) {

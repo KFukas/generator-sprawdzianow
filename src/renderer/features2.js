@@ -203,6 +203,7 @@ function studentTest(t = state.test) {
     mode: "test",
     title: t.title + (t.groups ? ` – grupa ${t.group}` : ""),
     subject: t.subject || state.settings.subject || "",
+    lang: testLangOf(t),
     timeLimit: timeLimit(),
     questions: t.questions.map((q) => {
       const f = fmtOf(q);

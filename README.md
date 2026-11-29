@@ -3,6 +3,7 @@
 Aplikacja dla rodziców i nauczycieli. Robisz telefonem zdjęcia stron podręcznika, a program układa z nich **kartkówkę lub sprawdzian** z kluczem odpowiedzi.
 
 - **Rodzaje zadań:** otwarte, zamknięte ABC, prawda/fałsz, dopasowania i luki w zdaniach, w dowolnym miksie.
+- **Sprawdziany z angielskiego:** z angielskiego podręcznika powstaje sprawdzian po angielsku (słownictwo, gramatyka, rozumienie tekstu) – w całości po angielsku albo z poleceniami po polsku dla młodszych dzieci. Zadania czyta angielski głos, a dziecko odpowiada po angielsku: mówiąc, klikając albo pisząc.
 - **Grafiki ze stron:** ilustracje z podręcznika trafiają do zadań bez podpisów, a napisy na rysunkach, które zdradzałyby odpowiedź, są zasłaniane.
 - **Rozwiązywanie na komputerze:** dziecko zaznacza odpowiedzi w programie, zadania zamknięte są sprawdzane automatycznie, a rodzic ocenia pytania otwarte – z podpowiedzią oceny od AI.
 - **Powtórka błędów:** po rozwiązaniu jednym kliknięciem powstaje powtórka – te same błędne zadania albo nowe zadania z pomylonych zagadnień.
@@ -136,6 +137,14 @@ Program działa w systemie Windows, a cały interfejs jest po polsku: spokojny, 
 
 ![Przyciski głosu w trybie Rozwiąż](docs/screenshots/27-rozwiaz-glos.png)
 
+**Sprawdzian z angielskiego – cały po angielsku, z kolumnami T/F**
+
+![Sprawdzian z angielskiego](docs/screenshots/29-sprawdzian-angielski.png)
+
+**Odpytywanie z angielskiego – polecenie po polsku, treść i odpowiedzi po angielsku (czyta polski i angielski głos)**
+
+![Odpytywanie z angielskiego](docs/screenshots/30-odpytywanie-angielski.png)
+
 **Ustawienia głosu – polski głos Windows i rozpoznawanie mowy na komputerze**
 
 ![Ustawienia głosu](docs/screenshots/28-glos-ustawienia.png)
@@ -201,7 +210,7 @@ Program ma pasek boczny z sekcjami: **Sprawdzian**, **Nauka**, **Biblioteka**, *
 
 1. **Nowy sprawdzian** (sekcja „Sprawdzian”):
    - **Materiał** – dodaj zdjęcia stron, plik PDF albo cały folder (albo przeciągnij pliki). AI czyta strony w tle i zapamiętuje je na stałe. Kliknięciem zaznaczasz strony do sprawdzianu.
-   - **Ustawienia** – rodzaj (kartkówka / sprawdzian), poziom, liczba i rodzaje zadań, grafiki, klasa i przedmiot. „Więcej ustawień”: limit czasu, zagadnienia, wydruk.
+   - **Ustawienia** – rodzaj (kartkówka / sprawdzian), język (polski albo angielski; przy angielskim do wyboru polecenia po polsku), poziom, liczba i rodzaje zadań, grafiki, klasa i przedmiot. „Więcej ustawień”: limit czasu, zagadnienia, wydruk.
    - **Generuj sprawdzian** (Ctrl+G).
 2. **Poprawki** – kliknij w tekst, aby go zmienić. Po najechaniu na zadanie: **Inne zadanie** (AI podmienia zadanie), kolejność, punkty, linie, grafika (kadrowanie, rozmiar), usunięcie. Do materiału i ustawień wracasz przyciskiem „Materiał i ustawienia” (Ctrl+M).
 3. Nad kartką są trzy zakładki:
@@ -212,7 +221,7 @@ Program ma pasek boczny z sekcjami: **Sprawdzian**, **Nauka**, **Biblioteka**, *
 5. **Rozwiąż inaczej** (menu nad kartką):
    - **Na tablecie lub telefonie** (Ctrl+T) – kod QR w domowej sieci Wi-Fi; sprawdzian albo quiz-gra. Tablet nie dostaje poprawnych odpowiedzi. Przy pierwszym użyciu Windows może zapytać o dostęp do sieci – zezwól na sieci prywatne.
    - **Quiz-gra** (Ctrl+J) – zadania zamknięte jako gra na czas: każde zdanie P/F, para i luka to osobne pytanie. Przycisk z dymkiem włącza czytanie pytań na głos.
-   - **Odpytywanie na głos** (Ctrl+U) – pytanie po pytaniu: program czyta pytanie, mikrofon włącza się sam i kończy nagrywanie po chwili ciszy. Dziecko mówi literę („be”), całą odpowiedź, „prawda” / „fałsz” albo brakujące słowo; zawsze może też kliknąć. Przy zadaniach otwartych widzi rozpoznany tekst, może go poprawić albo dopowiedzieć. Można wyłączyć podawanie od razu, czy dobrze – wtedy jest jak na prawdziwym sprawdzianie. Wynik trafia do historii, a odpowiedzi otwarte ocenia rodzic (także z podpowiedzią AI).
+   - **Odpytywanie na głos** (Ctrl+U) – pytanie po pytaniu: program czyta pytanie, mikrofon włącza się sam i kończy nagrywanie po chwili ciszy. Dziecko mówi literę („be”), całą odpowiedź, „prawda” / „fałsz” albo brakujące słowo; zawsze może też kliknąć. Przy zadaniach otwartych widzi rozpoznany tekst, może go poprawić albo dopowiedzieć. W sprawdzianie z angielskiego pytania czyta angielski głos (polecenia po polsku – polski), a dziecko odpowiada po angielsku: literą („B”, „answer C”), treścią, „true” / „false”, „yes” / „no” albo brakującym słowem; język odpowiedzi można zmienić na ekranie startowym. Można wyłączyć podawanie od razu, czy dobrze – wtedy jest jak na prawdziwym sprawdzianie. Wynik trafia do historii, a odpowiedzi otwarte ocenia rodzic (także z podpowiedzią AI).
    - **Tryb klasy** – jeden kod QR dla wielu tabletów, wyniki i ranking quizu na żywo (sekcja „Klasa”). „Podgląd” otwiera odpowiedzi ucznia, „Oceń otwarte z AI” ocenia zadania otwarte całej klasy, „Zestawienie (Excel)” zapisuje plik CSV.
    - **Sprawdź kartkę ze zdjęcia** (Ctrl+K) – zdjęcia albo skan PDF rozwiązanego wydruku; AI odczytuje odpowiedzi, sprawdzasz odczyt (niepewne miejsca są zaznaczone) i klikasz „Zakończ i sprawdź”. Za zadania otwarte AI proponuje punkty.
 6. **Menu „⋯”** nad kartką: **Grupa B** (te same zadania przemieszane albo inne z AI; grupy przełączasz nad kartką), zapis do pliku (Ctrl+S), nowy sprawdzian (Ctrl+N).

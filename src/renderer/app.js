@@ -20,6 +20,8 @@ const state = {
     subject: "",
     extra: "",
     timeLimit: "0", // minuty na rozwiązanie w trybie „Rozwiąż” (0 = bez limitu)
+    lang: "pl", // język sprawdzianu: "pl" albo "en" (angielski)
+    instrPl: false, // przy angielskim: polecenia po polsku (dla młodszych dzieci)
   },
   test: null,
   view: "test",
@@ -546,10 +548,16 @@ function bindSettings() {
       if (!b) return;
       state.settings[name] = b.dataset.value;
       if (name === "kind") state.settings.count = b.dataset.value === "sprawdzian" ? 12 : 6;
+      if (name === "lang" && b.dataset.value === "en" && !state.settings.subject) state.settings.subject = "język angielski";
       bindSettingsValues();
       persistPrefs();
       updateGenerateButton();
     });
+  });
+
+  $("#instr-pl").addEventListener("change", (e) => {
+    state.settings.instrPl = e.target.checked;
+    persistPrefs();
   });
 
   $("#formats").addEventListener("click", (e) => {
@@ -591,6 +599,8 @@ function bindSettingsValues() {
   $("#count").value = state.settings.count;
   $("#count-value").textContent = state.settings.count;
   for (const key of ["grade", "subject", "extra"]) $("#" + key).value = state.settings[key] || "";
+  $("#instr-pl-wrap").classList.toggle("hidden", state.settings.lang !== "en");
+  $("#instr-pl").checked = Boolean(state.settings.instrPl);
 }
 
 let prefsTimer;
@@ -915,7 +925,7 @@ async function taskToQuestion(t, figures) {
     if (items.length < 2) return null;
     q.items = items.slice(0, 6);
     q.bank = state.settings.difficulty === "trudny" ? null : shuffle(q.items.map((i) => i.answer));
-    if (q.bank) q.question = q.question.replace(/\.?$/, "") + ". Wykorzystaj wyrazy z ramki.";
+    if (q.bank) q.question = q.question.replace(/\.?$/, "") + (instrLang() === "en" ? ". Use the words from the box." : ". Wykorzystaj wyrazy z ramki.");
   }
   if (type !== "open") q.model_answer = q.model_answer || "";
   const fig = Number.isInteger(t.figure) && t.figure >= 0 ? figures[t.figure] : null;
@@ -985,13 +995,14 @@ async function generate(opts = {}) {
     if (!ready.length) return toast("Nie udało się przeczytać wybranych stron. Sprawdź zdjęcia (ostrość, światło) i spróbuj ponownie.", true);
 
     const s = { ...state.settings, ...(opts.settings || {}) };
+    if (!s.testLang) s.testLang = opts.begin && state.test ? testLangOf(state.test) : settingsLang(s);
     const { material, figures } = buildMaterial(ready);
     const plan = (opts.plan || buildPlan(s.count, s.formats, figures.length)).map((p) => ({ ...p, figure: Boolean(p.figure && figures.length) }));
     if (opts.begin) opts.begin();
     else {
-      const kindLabel = s.kind === "sprawdzian" ? "Sprawdzian" : "Kartkówka";
+      const kindLabel = s.testLang === "en" ? (s.kind === "sprawdzian" ? "Test" : "Quiz") : s.kind === "sprawdzian" ? "Sprawdzian" : "Kartkówka";
       const topic = ready[0].analysis.title || s.subject || "";
-      state.test = { title: opts.title || (topic ? `${kindLabel} – ${topic.replace(/^\d+\.?\s*/, "")}` : kindLabel), subject: s.subject || "", questions: [] };
+      state.test = { title: opts.title || (topic ? `${kindLabel} – ${topic.replace(/^\d+\.?\s*/, "")}` : kindLabel), subject: s.subject || "", lang: s.testLang, questions: [] };
     }
     state.test.pageHashes = ready.map((p) => p.hash);
     resetSolve();
@@ -1098,7 +1109,7 @@ async function swapQuestion(qi) {
       pages: material,
       figures: figures.map((f) => ({ caption: f.caption, shows: f.shows, labels: f.labels || [] })),
       plan,
-      settings: state.settings,
+      settings: { ...state.settings, testLang: testLangOf(state.test) },
       avoid: state.test.questions.map((q) => q.question).slice(0, 20),
     });
     const task = got || (res.tasks && res.tasks[0]);
@@ -1139,6 +1150,12 @@ function figureMaxHeightMm(fig) {
 const FORMAT_LABEL = { open: "otwarte", abc: "zamknięte (ABC)", tf: "prawda / fałsz", match: "dopasowanie", gap: "uzupełnianie luk" };
 const LEVEL_LABEL = { 1: "łatwe", 2: "średnie", 3: "trudne" };
 const fmtOf = (q) => q.format || "open";
+/** Język sprawdzianu: "pl", "en" (cały po angielsku) albo "en-pl" (polecenia po polsku, treść po angielsku). */
+const settingsLang = (s = state.settings) => (s.lang === "en" ? (s.instrPl ? "en-pl" : "en") : "pl");
+const testLangOf = (t = state.test) => (t && (t.lang === "en" || t.lang === "en-pl") ? t.lang : "pl");
+const contentLang = (t = state.test) => (testLangOf(t) === "pl" ? "pl" : "en");
+const instrLang = (t = state.test) => (testLangOf(t) === "en" ? "en" : "pl");
+const tfLetters = (t = state.test) => (contentLang(t) === "en" ? ["T", "F"] : ["P", "F"]);
 const letter = (i) => LETTERS[i] || "?";
 
 // Skala ocen – typowe progi procentowe w szkole podstawowej
@@ -1298,7 +1315,7 @@ function renderKeyItem(q, i) {
       .join("")}</div>`;
   } else if (f === "tf") {
     body = `<ol class="k-list">${q.statements
-      .map((s, k) => `<li><button class="k-tf ${s.truth ? "p" : "f"}" data-act="key-tf" data-idx="${k}">${s.truth ? "P" : "F"}</button> ${esc(s.text)}</li>`)
+      .map((s, k) => `<li><button class="k-tf ${s.truth ? "p" : "f"}" data-act="key-tf" data-idx="${k}">${s.truth ? tfLetters()[0] : "F"}</button> ${esc(s.text)}</li>`)
       .join("")}</ol>`;
   } else if (f === "match") {
     body = `<ol class="k-list">${q.left
@@ -1345,9 +1362,9 @@ function renderQuestion(q, i) {
       .join("")}</ol>`;
   } else if (f === "tf") {
     body = `<table class="tf">
-      <tr><th></th><th></th><th>P</th><th>F</th></tr>
+      <tr><th></th><th></th><th>${tfLetters()[0]}</th><th>F</th></tr>
       ${q.statements
-        .map((s, k) => `<tr><td class="n">${k + 1}.</td><td contenteditable="true" data-edit="statements.${k}.text">${esc(s.text)}</td><td class="pf">P</td><td class="pf">F</td></tr>`)
+        .map((s, k) => `<tr><td class="n">${k + 1}.</td><td contenteditable="true" data-edit="statements.${k}.text">${esc(s.text)}</td><td class="pf">${tfLetters()[0]}</td><td class="pf">F</td></tr>`)
         .join("")}
     </table>`;
   } else if (f === "match") {
@@ -1611,7 +1628,7 @@ function renderSolveTask(q, i) {
           const cls = [v === val ? "sel" : "", done && v === val ? (val === s.truth ? "ok" : "bad") : "", rev && s.truth === val ? "right" : ""].join(" ");
           return `<td class="pf"><button class="s-pf ${cls}" data-sact="tf" data-idx="${k}" data-val="${val}" ${dis}>${label}</button></td>`;
         };
-        return `<tr><td class="n">${k + 1}.</td><td>${esc(s.text)} ${done ? mark(r.parts[k]) : ""}</td>${btn(true, "P")}${btn(false, "F")}</tr>`;
+        return `<tr><td class="n">${k + 1}.</td><td>${esc(s.text)} ${done ? mark(r.parts[k]) : ""}</td>${btn(true, tfLetters()[0])}${btn(false, "F")}</tr>`;
       })
       .join("")}</table>`;
   } else if (f === "match") {

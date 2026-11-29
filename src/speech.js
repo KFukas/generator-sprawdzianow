@@ -275,14 +275,14 @@ function clean(text) {
 }
 
 let chain = Promise.resolve();
-/** Rozpoznaje mowę z pliku WAV (16 kHz, mono, 16 bit). prompt – kontekst pytania (poprawia trudne słowa). */
-function transcribe({ wav, prompt, model }) {
-  const job = chain.then(() => doTranscribe(wav, prompt, model));
+/** Rozpoznaje mowę z pliku WAV (16 kHz, mono, 16 bit). prompt – kontekst pytania (poprawia trudne słowa), lang – "pl" albo "en". */
+function transcribe({ wav, prompt, model, lang }) {
+  const job = chain.then(() => doTranscribe(wav, prompt, model, lang));
   chain = job.catch(() => {});
   return job;
 }
 
-async function doTranscribe(wav, prompt, model) {
+async function doTranscribe(wav, prompt, model, lang) {
   const buf = Buffer.from(wav || []);
   if (buf.length < 44 + 3200 || buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE") throw new Error("Nagranie jest puste albo uszkodzone.");
   if (buf.length > 16000 * 2 * 65) throw new Error("Nagranie jest za długie (najwyżej minuta).");
@@ -296,7 +296,7 @@ async function doTranscribe(wav, prompt, model) {
   const fd = new FormData();
   fd.append("file", new Blob([buf], { type: "audio/wav" }), "odpowiedz.wav");
   fd.append("response_format", "json");
-  fd.append("language", "pl");
+  fd.append("language", lang === "en" ? "en" : "pl");
   fd.append("temperature", "0.0");
   fd.append("temperature_inc", "0"); // bez ponawiania z losowością: szybciej i bez „bełkotu”
   fd.append("audio_ctx", String(ac));
