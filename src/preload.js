@@ -9,6 +9,7 @@ const listen = (channel) => (cb) => {
 contextBridge.exposeInMainWorld("api", {
   // menu aplikacji i stan interfejsu (zaznaczenia w menu)
   onMenu: listen("menu"),
+  onPalette: listen("theme:palette"),
   setUiState: (s) => ipcRenderer.send("ui:state", s),
   confirm: (message, detail, ok) => ipcRenderer.invoke("confirm", { message, detail, ok }),
   // hasło rodzica

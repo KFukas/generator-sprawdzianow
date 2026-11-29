@@ -110,6 +110,16 @@ function setTheme(t) {
   applyTheme();
   buildMenu();
 }
+// zestaw kolorów interfejsu (src/renderer/themes.css); „klasyczny” = wygląd sprzed wersji 1.8
+const PALETTES = { kolorowy: "Kolorowe", granat: "Granatowe", kontrast: "Wysoki kontrast", klasyczny: "Klasyczne (jasnoszare)" };
+const DEFAULT_PALETTE = "kolorowy";
+const paletteOf = () => (PALETTES[readConfig().palette] ? readConfig().palette : DEFAULT_PALETTE);
+function setPalette(p) {
+  if (!PALETTES[p]) return;
+  writeConfig({ ...readConfig(), palette: p });
+  send("theme:palette", p);
+  buildMenu();
+}
 
 // ================== aktualizacje (GitHub Releases) ==================
 let updater = null;
@@ -402,7 +412,7 @@ function createWindow() {
     },
   });
   buildMenu();
-  win.loadFile(path.join(__dirname, "renderer", "index.html"));
+  win.loadFile(path.join(__dirname, "renderer", "index.html"), { query: { palette: paletteOf() } });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) shell.openExternal(url);
@@ -469,6 +479,10 @@ function buildMenu() {
         {
           label: "Motyw",
           submenu: Object.entries(THEMES).map(([key, label]) => ({ label, type: "radio", checked: (readConfig().theme || "system") === key, click: () => setTheme(key) })),
+        },
+        {
+          label: "Kolory",
+          submenu: Object.entries(PALETTES).map(([key, label]) => ({ label, type: "radio", checked: paletteOf() === key, click: () => setPalette(key) })),
         },
         { type: "separator" },
         { label: "Powiększ", role: "zoomIn", accelerator: "CmdOrCtrl+=" },

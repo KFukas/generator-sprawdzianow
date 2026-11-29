@@ -27,9 +27,10 @@ Aplikacja dla rodziców i nauczycieli. Robisz telefonem zdjęcia stron podręczn
 - **Podsumowanie na końcu sprawdzianu:** tabela punktów, skala ocen i miejsce na podpis rodzica.
 - **Poprawki:** każde zadanie można edytować albo podmienić na nowe.
 - **Druk i PDF:** sprawdzian i klucz drukują się osobno.
-- **Tryb ciemny** i **automatyczne aktualizacje** (nowa wersja pobiera się w tle i instaluje przy zamknięciu programu).
+- **Czytelne kolory do wyboru:** „Kolorowe” (każda sekcja w swoim kolorze, odpowiedzi A–D w różnych kolorach – jak w aplikacjach do nauki), „Granatowe”, „Wysoki kontrast” (czarny tekst, grube ramki, większa czcionka) i „Klasyczne”; każdy w wersji jasnej i ciemnej.
+- **Automatyczne aktualizacje:** nowa wersja pobiera się w tle i instaluje przy zamknięciu programu.
 
-Program działa w systemie Windows, a cały interfejs jest po polsku: spokojny, przejrzysty, z paskiem bocznym (sekcje Sprawdzian, Nauka, Biblioteka, Historia, Klasa, Profile).
+Program działa w systemie Windows, a cały interfejs jest po polsku: przejrzysty, z paskiem bocznym (sekcje Sprawdzian, Nauka, Biblioteka, Historia, Klasa, Profile – każda w swoim kolorze).
 
 ## Zrzuty ekranu
 
@@ -40,7 +41,7 @@ Program działa w systemie Windows, a cały interfejs jest po polsku: spokojny, 
 ![Kartkówka z zadaniem ABC i ilustracją](docs/screenshots/01-sprawdzian.png)
 
 <details>
-<summary><b>Więcej zrzutów: materiał i ustawienia, zadania, rozwiązywanie, kartka ze zdjęcia, quiz, tryb klasy, odpytywanie na głos, plan nauki, fiszki, profile, biblioteka</b></summary>
+<summary><b>Więcej zrzutów: kolory, materiał i ustawienia, zadania, rozwiązywanie, kartka ze zdjęcia, quiz, tryb klasy, odpytywanie na głos, plan nauki, fiszki, profile, biblioteka</b></summary>
 
 **Nowy sprawdzian – materiał, ustawienia i zadania na dziś z planu nauki**
 
@@ -174,6 +175,10 @@ Program działa w systemie Windows, a cały interfejs jest po polsku: spokojny, 
 
 ![Biblioteka – materiały](docs/screenshots/32-biblioteka-materialy.png)
 
+**Kolory do wyboru (Widok → Kolory): Kolorowe (domyślne), Granatowe, Wysoki kontrast, Klasyczne**
+
+![Zestawy kolorów](docs/screenshots/33-kolory.png)
+
 **Tryb ciemny**
 
 ![Tryb ciemny](docs/screenshots/10-tryb-ciemny.png)
@@ -242,7 +247,7 @@ Program ma pasek boczny z sekcjami: **Sprawdzian**, **Nauka**, **Biblioteka**, *
 10. **Profile i odznaki** – osobna historia, postęp fiszek, odznaki i seria dni nauki dla każdego dziecka.
 11. **Głos** (Narzędzia → Głos – czytanie i mikrofon): wybór polskiego głosu i tempa czytania, pobranie rozpoznawania mowy (raz: „Szybki” ok. 70 MB, ok. 1–2 s na odpowiedź, albo „Dokładny” ok. 200 MB – dla trudniejszej wymowy, ok. 5 s) i próba mikrofonu. Czytanie korzysta z głosów Windows (Paulina, Adam). Jeśli w systemie nie ma polskiego głosu: Ustawienia Windows → Czas i język → Mowa → Dodaj głosy → Polski. Gdyby mikrofon nie działał: Ustawienia Windows → Prywatność i zabezpieczenia → Mikrofon.
 
-Motyw jasny, ciemny albo systemowy: Widok → Motyw.
+Kolory: Widok → Kolory („Kolorowe”, „Granatowe”, „Wysoki kontrast” albo „Klasyczne”). Motyw jasny, ciemny albo systemowy: Widok → Motyw.
 
 **Dobre zdjęcia:** jedna strona na zdjęcie, prosto z góry, przy dobrym świetle i bez cienia dłoni. Zdjęcia HEIC z iPhone'a trzeba zapisać jako JPG.
 
@@ -282,7 +287,7 @@ W Windows możesz też kliknąć dwukrotnie `Uruchom.bat`, który przy pierwszym
 | `src/remote/quiz.js`, `src/remote/quiz.css` | quiz-gra – wspólny silnik dla komputera i tabletu (punktacja i sprawdzanie także po stronie serwera) |
 | `src/ocr.js` | Tesseract (polski) – odcinanie podpisów z wycinków grafik |
 | `src/speech.js` | rozpoznawanie mowy: pobranie whisper.cpp i modelu (SHA-256), lokalny serwer whisper, rozpoznanie nagrania |
-| `src/renderer/` | interfejs (`index.html`, `styles.css`, `app.js`, `features.js` – powtórka błędów, historia, grupy A/B, ocena AI, aktualizacje; `features2.js` – PDF, limit czasu, tablet; `features3.js` – profile i odznaki, biblioteka sprawdzianów, fiszki, plan nauki; `features4.js` – quiz-gra, tryb klasy, kartka ze zdjęcia, wyjaśnianie błędów; `voice.js` – czytanie na głos, nagrywanie i rozumienie odpowiedzi mówionych, odpytywanie na głos; `materials.js` – zapisane materiały (nazwane zestawy stron); `shell.js` – pasek boczny i menu) |
+| `src/renderer/` | interfejs (`index.html`, `styles.css`, `themes.css` i `palette.js` – zestawy kolorów, `app.js`, `features.js` – powtórka błędów, historia, grupy A/B, ocena AI, aktualizacje; `features2.js` – PDF, limit czasu, tablet; `features3.js` – profile i odznaki, biblioteka sprawdzianów, fiszki, plan nauki; `features4.js` – quiz-gra, tryb klasy, kartka ze zdjęcia, wyjaśnianie błędów; `voice.js` – czytanie na głos, nagrywanie i rozumienie odpowiedzi mówionych, odpytywanie na głos; `materials.js` – zapisane materiały (nazwane zestawy stron); `shell.js` – pasek boczny i menu) |
 
 ## Licencja
 
