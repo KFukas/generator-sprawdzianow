@@ -1,14 +1,96 @@
 /* =====================================================================
-   Zestawy kolorów (Widok → Kolory). Wygląd klasyczny = brak atrybutu data-palette (same zmienne
-   ze styles.css). Każdy zestaw ustawia wyłącznie zmienne – reguły w styles.css biorą je z wartościami
+   Motywy (okno „Wygląd”, Widok → Motyw). Klasyczny = brak atrybutu data-palette (same zmienne
+   ze styles.css). Każdy motyw ustawia głównie zmienne – reguły w styles.css biorą je z wartościami
    zapasowymi. Wspólne cele: tło wyraźnie oddzielone od kart, mocniejsze ramki i tekst pomocniczy,
    zaznaczenia wypełnione kolorem, wyróżniony pasek boczny.
-   Kartka (.sheet) dostaje jasne zmienne zestawu także w trybie ciemnym – papier zostaje biały.
+   Kartka (.sheet) dostaje jasne zmienne motywu także w trybie ciemnym – papier zostaje biały.
+   [data-pv="…"] to miniatury motywów w oknie „Wygląd” – dostają te same zmienne.
    ===================================================================== */
+
+/* miniatury: zmienne bieżącego motywu nie mogą przeciec z <html> (motyw bez danej zmiennej
+   dostaje wartość zapasową ze styles.css, jak w prawdziwym oknie) */
+[data-pv] {
+  --track: initial; --grid: initial; --pen: initial; --margin: initial; --accent-deep: initial; --warn-ink: initial;
+  --side-bg: initial; --side-line: initial; --side-ink: initial; --side-ink-strong: initial; --side-muted: initial;
+  --side-hover: initial; --side-on-bg: initial; --side-on-ink: initial; --side-on-ico: initial; --side-chip: initial; --side-avatar-ring: initial;
+  --count-bg: initial; --count-ink: initial; --logo-ink: initial;
+  --seg-track: initial; --seg-hover: initial; --seg-on-bg: initial; --seg-on-ink: initial; --seg-on-ico: initial; --seg-on-shadow: initial;
+  --sel-line: initial; --sel-ring: initial; --tick-line: initial; --ring: initial; --tab-ink: initial; --tab-bar: initial; --btn-ico: initial; --btn-hover-line: initial;
+}
+
+/* ---------- Zeszyt (domyślny): kartka w kratkę, czerwony margines, granatowy atrament ---------- */
+html[data-palette="zeszyt"],
+html[data-palette="zeszyt"] .sheet,
+[data-pv="zeszyt"] {
+  --track: #d6dce7;
+  --bg: #f4f6fa;
+  --grid: #e0e5ee;
+  --panel: #ffffff;
+  --panel-2: #f8f9fc;
+  --ink: #161b26;
+  --ink-2: #303848;
+  --muted: #515a6d;
+  --line: #d0d7e3;
+  --line-2: #949fb3;
+  --hover: #edf0f6;
+  --accent: #1f3f8f;
+  --accent-hover: #173276;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3e9f7;
+  --accent-line: #8ea2d3;
+  --accent-text: #1f3f8f;
+  --ok: #15753a; --ok-soft: #e1f3e7; --ok-line: #8ccda3;
+  --warn: #8c5400; --warn-soft: #fcf0d2; --warn-line: #e2bd63; --warn-ink: #4a3300;
+  --danger: #b4232a; --danger-soft: #fce7e7; --danger-line: #eca3a6;
+  --pen: #d1343a;
+  --margin: #df6a70;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --shadow-sm: none;
+  --shadow: 0 1px 2px rgba(22, 27, 38, .08);
+  --side-bg: #ffffff;
+  --side-line: #dde2ea;
+  --side-ink: #283043;
+  --side-ink-strong: #161b26;
+  --side-muted: #556074;
+  --side-hover: #edf0f6;
+  --side-on-bg: #1f3f8f;
+  --side-on-ink: #ffffff;
+  --side-on-ico: #ffffff;
+  --side-chip: #f8f9fc;
+  --count-bg: #d1343a; --count-ink: #ffffff;
+  --logo-ink: #1f3f8f;
+  --seg-track: #eceff5;
+  --seg-hover: #e0e5ee;
+  --seg-on-bg: #1f3f8f; --seg-on-ink: #ffffff; --seg-on-ico: #ffffff; --seg-on-shadow: none;
+  --sel-line: #1f3f8f; --sel-ring: inset 0 0 0 1px #1f3f8f;
+  --tick-line: #6c778c;
+  --ring: rgba(31, 63, 143, .25);
+  --tab-ink: #374055; --tab-bar: 3px;
+  --btn-ico: #374055; --btn-hover-line: #75819a;
+}
+/* kratka jak w zeszycie – pod kartką, ustawieniami i ekranami */
+html[data-palette="zeszyt"] :is(.main, .study-overlay),
+[data-pv="zeszyt"] .pv-main {
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-position: -1px -1px;
+  background-attachment: local;
+}
+[data-pv="zeszyt"] .pv-main { background-size: 8px 8px; }
+/* podwójny czerwony margines między paskiem bocznym a kartką */
+html[data-palette="zeszyt"] .sidebar,
+[data-pv="zeszyt"] .pv-side {
+  border-right: 1px solid var(--margin);
+  box-shadow: inset -3px 0 0 var(--side-bg), inset -4px 0 0 var(--margin);
+}
+html[data-palette="zeszyt"] .sidebar-foot { border-top-color: var(--side-line); }
 
 /* ---------- Granatowe (wzór: Quizlet, Khan Academy, dzienniki szkolne) ---------- */
 html[data-palette="granat"],
-html[data-palette="granat"] .sheet {
+html[data-palette="granat"] .sheet,
+[data-pv="granat"] {
   --track: #d3dae7;
   --bg: #e7ebf3;
   --panel: #ffffff;
@@ -41,7 +123,7 @@ html[data-palette="granat"] .sheet {
   --side-on-ico: #2f4fd6;
   --side-chip: rgba(255, 255, 255, .06);
   --count-bg: #fbbf24; --count-ink: #172554;
-  --logo-bg: #fbbf24; --logo-ink: #172554;
+  --logo-ink: #172554; --pen: #fbbf24;
   --seg-track: #e3e8f1;
   --seg-hover: #d7deeb;
   --seg-on-bg: #2f4fd6; --seg-on-ink: #ffffff; --seg-on-ico: #ffffff; --seg-on-shadow: none;
@@ -54,7 +136,8 @@ html[data-palette="granat"] .sheet {
 
 /* ---------- Kolorowe (wzór: Duolingo, Kahoot, Wordwall) ---------- */
 html[data-palette="kolorowy"],
-html[data-palette="kolorowy"] .sheet {
+html[data-palette="kolorowy"] .sheet,
+[data-pv="kolorowy"] {
   --track: #dbe0eb;
   --bg: #eef1f8;
   --panel: #ffffff;
@@ -87,7 +170,7 @@ html[data-palette="kolorowy"] .sheet {
   --side-hover: #f1f3f9;
   --side-chip: #f7f8fc;
   --count-bg: #e5484d; --count-ink: #ffffff;
-  --logo-bg: linear-gradient(135deg, #7c3aed, #2563eb);
+  --logo-ink: #2563eb; --pen: #e5484d;
   --seg-track: #e6eaf3;
   --seg-hover: #dbe1ee;
   --seg-on-bg: #2563eb; --seg-on-ink: #ffffff; --seg-on-ico: #ffffff; --seg-on-shadow: 0 2px 0 #1a43b0;
@@ -125,7 +208,8 @@ html[data-palette="kolorowy"] .s-opt:hover:not(:disabled):not(.sel) { border-col
 
 /* ---------- Wysoki kontrast (wzór: GOV.UK, tryb kontrastowy Windows) ---------- */
 html[data-palette="kontrast"],
-html[data-palette="kontrast"] .sheet {
+html[data-palette="kontrast"] .sheet,
+[data-pv="kontrast"] {
   --track: #b1b4b6;
   --bg: #f3f2f1;
   --panel: #ffffff;
@@ -160,7 +244,7 @@ html[data-palette="kontrast"] .sheet {
   --side-on-ico: #0b0c0c;
   --side-chip: #1b1d1e;
   --count-bg: #ffdd00; --count-ink: #0b0c0c;
-  --logo-bg: #ffdd00; --logo-ink: #0b0c0c;
+  --logo-ink: #0b0c0c; --pen: #ffdd00;
   --seg-track: #e8e8e7;
   --seg-hover: #d6d6d4;
   --seg-on-bg: #0b0c0c; --seg-on-ink: #ffffff; --seg-on-ico: #ffdd00; --seg-on-shadow: none;
@@ -180,6 +264,11 @@ html[data-palette="kontrast"] .s-opt.sel .opt-l, html[data-palette="kontrast"] .
 html[data-palette="kontrast"] .s-opt.sel:not(.ok):not(.bad) { border-color: #0b0c0c; background: #fff7bf; box-shadow: inset 0 0 0 2px #0b0c0c; }
 html[data-palette="kontrast"] a { text-decoration: underline; }
 
+[data-pv="kolorowy"] { --side-on-bg: #2563eb; }
+[data-pv="kolorowy"] .pv-nav:nth-child(3) { background: #16a34a; }
+[data-pv="kolorowy"] .pv-nav:nth-child(4) { background: #ea7a0c; }
+[data-pv="kolorowy"] .pv-nav:nth-child(5) { background: #7c3aed; }
+
 /* kółko profilu na ciemnym pasku bocznym – jasna obwódka, żeby się nie zlewało */
 html[data-palette] .sidebar .avatar:not(.empty) { box-shadow: 0 0 0 2px var(--side-avatar-ring, transparent); }
 html[data-palette="granat"] { --side-avatar-ring: rgba(255, 255, 255, .8); }
@@ -189,7 +278,28 @@ html[data-palette="kontrast"] { --side-avatar-ring: #ffffff; }
    Tryb ciemny zestawów (kartka zostaje jasna – patrz wyżej)
    ===================================================================== */
 @media (prefers-color-scheme: dark) {
-  html[data-palette="granat"] {
+  html[data-palette="zeszyt"],
+  [data-pv="zeszyt"] {
+    --track: #2f3540;
+    --bg: #14171c; --grid: #1c2027; --panel: #1c2027; --panel-2: #191c22; --ink: #eceff4; --ink-2: #cdd3de; --muted: #a3abbb;
+    --line: #2e343e; --line-2: #4c5565; --hover: #252a33;
+    --accent: #3d62d1; --accent-hover: #5073da; --accent-soft: #1c2747; --accent-line: #3a5199; --accent-text: #aabdff;
+    --ok: #4ade80; --ok-soft: #12291c; --ok-line: #1f4a31;
+    --warn: #facc15; --warn-soft: #2b250e; --warn-line: #4d4214; --warn-ink: #fde68a;
+    --danger: #f87171; --danger-soft: #2f1517; --danger-line: #5b2427;
+    --pen: #ef5a5f; --margin: #a8474d;
+    --shadow-sm: none; --shadow: 0 1px 3px rgba(0, 0, 0, .5);
+    --side-bg: #181b21; --side-line: #2b3039; --side-ink: #d6dbe5; --side-ink-strong: #ffffff; --side-muted: #9ba4b6;
+    --side-hover: #232831; --side-on-bg: #3d62d1; --side-on-ink: #ffffff; --side-on-ico: #ffffff; --side-chip: #1e222a;
+    --count-bg: #e0484e; --logo-ink: #3d62d1;
+    --seg-track: #111419; --seg-hover: #232831; --seg-on-bg: #3d62d1;
+    --sel-line: #5a7ef0; --sel-ring: inset 0 0 0 1px #5a7ef0;
+    --tick-line: #7a8396; --ring: rgba(90, 126, 240, .35); --tab-ink: #b9c0cd; --btn-ico: #b9c0cd; --btn-hover-line: #6b7488;
+    color-scheme: dark;
+  }
+  html[data-palette="zeszyt"] { --side-avatar-ring: rgba(255, 255, 255, .7); }
+  html[data-palette="granat"],
+  [data-pv="granat"] {
     --track: #2b3652;
     --bg: #0b1120; --panel: #141c2f; --panel-2: #111829; --ink: #eef2fb; --ink-2: #cdd5e5; --muted: #a1adc6;
     --line: #2b3652; --line-2: #45537a; --hover: #1d2741;
@@ -205,7 +315,8 @@ html[data-palette="kontrast"] { --side-avatar-ring: #ffffff; }
     --tick-line: #74829f; --ring: rgba(79, 110, 247, .35); --tab-ink: #b3bdd2; --btn-ico: #b3bdd2; --btn-hover-line: #6b7896;
     color-scheme: dark;
   }
-  html[data-palette="kolorowy"] {
+  html[data-palette="kolorowy"],
+  [data-pv="kolorowy"] {
     --track: #2c3245;
     --bg: #10131c; --panel: #191d2a; --panel-2: #151925; --ink: #eef0f7; --ink-2: #cfd3e2; --muted: #a3a9be;
     --line: #2c3245; --line-2: #464e66; --hover: #222839;
@@ -223,7 +334,8 @@ html[data-palette="kontrast"] { --side-avatar-ring: #ffffff; }
   }
   html[data-palette="kolorowy"] .nav-item[data-nav].active { color: color-mix(in srgb, var(--nc) 45%, #fff); }
   html[data-palette="kolorowy"] { --side-avatar-ring: rgba(255, 255, 255, .7); }
-  html[data-palette="kontrast"] {
+  html[data-palette="kontrast"],
+  [data-pv="kontrast"] {
     --track: #4a4d4f;
     --bg: #000000; --panel: #0e0f0f; --panel-2: #141515; --ink: #ffffff; --ink-2: #f2f2f2; --muted: #cfd2d4;
     --line: #6f7477; --line-2: #c3c7c9; --hover: #232526;

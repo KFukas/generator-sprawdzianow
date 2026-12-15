@@ -14,14 +14,14 @@
   <!-- ikony (styl liniowy) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
-      <symbol id="i-logo" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m9 14 2 2 4-4"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
       <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1"/><path d="M3 7v10a2 2 0 0 0 2 2h12l4-8H7l-4 8"/></symbol>
       <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></symbol>
       <symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></symbol>
       <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6m-3-3 3 3 3-3"/></symbol>
-      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><g transform="rotate(45 12 12)"><path d="M12 21.5 7.6 13 9 7.5h6l1.4 5.5z"/><path d="M9 7.5V4h6v3.5M12 21.5V15"/><circle cx="12" cy="13.2" r="1.3"/></g></symbol>
+      <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.4-.5-.7-.5-1.2 0-1 .8-1.7 1.7-1.7H16a5 5 0 0 0 5-5C21 6.3 17 3 12 3z"/><circle cx="7.5" cy="11.5" r="1.1"/><circle cx="10" cy="7.3" r="1.1"/><circle cx="14.6" cy="7.3" r="1.1"/><circle cx="17.3" cy="11" r="1.1"/></symbol>
       <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
       <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
@@ -77,8 +77,8 @@
     <!-- ======== PASEK BOCZNY ======== -->
     <aside class="sidebar no-print">
       <div class="brand">
-        <div class="logo"><svg><use href="#i-logo"/></svg></div>
-        <div class="brand-text"><b>Generator</b><span>sprawdzianów</span></div>
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect class="lg-sheet" x="5" y="3.5" width="18" height="24" rx="2"/><path class="lg-lines" d="M9 10h10M9 14h10M9 18h5"/><path class="lg-tick" d="M12.5 20.5 17 25 28.5 8.5"/></svg>
+        <div class="brand-text"><span>Generator</span><b>sprawdzianów</b></div>
       </div>
       <nav class="nav">
         <button class="nav-item active" data-nav="test" id="nav-test"><svg><use href="#i-doc"/></svg><span>Sprawdzian</span></button>
@@ -91,6 +91,7 @@
       <div class="sidebar-foot">
         <button class="profile-chip" id="profile-chip" title="Profil dziecka">Profil</button>
         <button class="engine-chip" id="ai-status" title="Silnik AI – kliknij, aby zmienić">Silnik AI…</button>
+        <button class="nav-item small" id="btn-look" title="Wygląd: motyw, jasny lub ciemny"><svg><use href="#i-palette"/></svg><span>Wygląd</span></button>
         <button class="nav-item small" id="btn-help" title="Jak korzystać (F1)"><svg><use href="#i-help"/></svg><span>Pomoc</span></button>
       </div>
     </aside>
@@ -101,21 +102,18 @@
         <section class="view" data-view="test" id="view-test">
           <!-- Nowy sprawdzian: materiał i ustawienia -->
           <div id="empty-state" class="setup no-print">
-            <div class="page">
-              <div class="page-head">
-                <div>
-                  <h1>Nowy sprawdzian</h1>
-                  <p class="lead">Dodaj strony podręcznika, wybierz ustawienia i kliknij „Generuj”. AI przeczyta strony i ułoży zadania z kluczem odpowiedzi.</p>
-                </div>
-                <button class="btn hidden" id="btn-back-test"><svg class="ico"><use href="#i-left"/></svg> Wróć do sprawdzianu</button>
-              </div>
+            <div class="page setup-page">
               <div class="setup-grid">
                 <div class="setup-main">
+                <div class="page-head">
+                  <h1>Nowy sprawdzian</h1>
+                  <button class="btn hidden" id="btn-back-test"><svg class="ico"><use href="#i-left"/></svg> Wróć do sprawdzianu</button>
+                </div>
                 <div id="today-card" class="today-card hidden"></div>
                 <section class="card material-card">
                   <div class="card-head">
                     <div>
-                      <h2><span class="step">1</span> Materiał</h2>
+                      <h2>Materiał</h2>
                       <div class="card-sub" id="pages-info">Brak stron</div>
                     </div>
                     <div class="card-actions">
@@ -142,7 +140,7 @@
                 </div>
 
                 <section class="card settings-card" id="settings-card">
-                  <div class="card-head"><h2><span class="step">2</span> Ustawienia</h2></div>
+                  <div class="card-head"><h2>Ustawienia</h2></div>
                   <div class="form">
                     <div class="field">
                       <label class="field-label">Rodzaj</label>
@@ -312,7 +310,7 @@
         <section class="view hidden no-print" data-view="learn" id="dlg-learn">
           <div class="page">
             <div class="page-head">
-              <div><h1>Nauka</h1><p class="lead">Plan nauki przed sprawdzianem i fiszki z powtórkami rozłożonymi w czasie.</p></div>
+              <div><h1>Nauka</h1></div>
             </div>
             <div class="segmented tabs learn-tabs" id="learn-tabs"><button data-ltab="plan" class="active"><svg class="ico"><use href="#i-calendar"/></svg> Plan nauki</button><button data-ltab="cards"><svg class="ico"><use href="#i-cards"/></svg> Fiszki</button></div>
             <div id="learn-body"></div>
@@ -396,7 +394,7 @@
         <section class="view hidden no-print" data-view="profiles" id="dlg-profiles">
           <div class="page">
             <div class="page-head">
-              <div><h1>Profile i odznaki</h1><p class="lead">Każde dziecko ma własną historię wyników, postęp fiszek, odznaki i serię dni nauki.</p></div>
+              <div><h1>Profile i odznaki</h1></div>
               <button class="btn ghost" id="btn-prof-none">Pracuj bez profilu</button>
             </div>
             <div id="prof-body"></div>
@@ -571,6 +569,22 @@
     </div>
   </div>
 
+  <!-- ======== WYGLĄD ======== -->
+  <div id="modal-look" class="modal hidden no-print" data-dialog>
+    <div class="modal-box look-box">
+      <h2>Wygląd</h2>
+      <div class="field-label">Motyw</div>
+      <div class="look-grid" id="look-palettes" role="radiogroup" aria-label="Motyw"></div>
+      <div class="field-label look-mode-label">Jasny czy ciemny</div>
+      <div class="segmented" id="look-mode">
+        <button data-mode="light">Jasny</button>
+        <button data-mode="dark">Ciemny</button>
+        <button data-mode="system">Jak w systemie</button>
+      </div>
+      <div class="modal-actions"><button class="btn primary" id="btn-look-close">Gotowe</button></div>
+    </div>
+  </div>
+
   <!-- ======== POMOC ======== -->
   <div id="modal-help" class="modal hidden no-print">
     <div class="modal-box">
@@ -589,7 +603,7 @@
         <li><b>Historia wyników</b> (Ctrl+H) – wszystkie podejścia z wykresem postępów i skutecznością w rodzajach zadań.</li>
         <li><b>Klasa</b> – wiele tabletów z jednym kodem, wyniki na żywo, najczęstsze błędy, zestawienie do Excela.</li>
         <li><b>Profile i odznaki</b> – osobna historia, odznaki i seria dni nauki dla każdego dziecka. Profil wybierasz na dole paska bocznego.</li>
-        <li><b>Kolory</b> (Widok → Kolory) – „Kolorowe” (każda sekcja w swoim kolorze, odpowiedzi A–D w różnych kolorach), „Granatowe” (spokojny granatowy pasek), „Wysoki kontrast” (czarny tekst, grube ramki, większa czcionka) albo „Klasyczne”. Jasny lub ciemny: Widok → Motyw.</li>
+        <li><b>Wygląd</b> (przycisk na dole paska bocznego albo Widok → Wygląd) – motyw: „Zeszyt” (kartka w kratkę, czerwony margines), „Kolorowy” (każda sekcja w swoim kolorze, odpowiedzi A–D w różnych kolorach), „Granatowy”, „Wysoki kontrast” (czarny tekst, grube ramki, większa czcionka) albo „Klasyczny”; do tego jasny, ciemny albo jak w systemie.</li>
         <li><b>Grupa B</b> (menu „⋯” nad kartką) – druga wersja sprawdzianu, przemieszana albo z innymi zadaniami.</li>
         <li><b>Silnik AI</b> (na dole paska bocznego): Claude lub Codex (płatne subskrypcje), Google Gemini (darmowy klucz) albo model lokalny (darmowy, offline).</li>
       </ol>
@@ -608,5 +622,6 @@
   <script src="materials.js"></script>
   <script src="voice.js"></script>
   <script src="shell.js"></script>
+  <script src="appearance.js"></script>
 </body>
 </html>

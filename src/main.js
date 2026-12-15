@@ -98,28 +98,31 @@ function setEngine(id) {
   pump();
 }
 
-// ================== motyw (jasny / ciemny / systemowy) ==================
+// ================== wygląd: jasny / ciemny i motyw (zestaw kolorów) ==================
 const THEMES = { system: "Jak w systemie", light: "Jasny", dark: "Ciemny" };
+const themeOf = () => (Object.hasOwn(THEMES, readConfig().theme || "") ? readConfig().theme : "system");
 function applyTheme() {
-  const t = readConfig().theme;
-  nativeTheme.themeSource = THEMES[t] ? t : "system";
+  nativeTheme.themeSource = themeOf();
 }
 function setTheme(t) {
-  if (!THEMES[t]) return;
+  if (!Object.hasOwn(THEMES, t)) return;
   writeConfig({ ...readConfig(), theme: t });
   applyTheme();
   buildMenu();
 }
-// zestaw kolorów interfejsu (src/renderer/themes.css); „klasyczny” = wygląd sprzed wersji 1.8
-const PALETTES = { kolorowy: "Kolorowe", granat: "Granatowe", kontrast: "Wysoki kontrast", klasyczny: "Klasyczne (jasnoszare)" };
-const DEFAULT_PALETTE = "kolorowy";
-const paletteOf = () => (PALETTES[readConfig().palette] ? readConfig().palette : DEFAULT_PALETTE);
+// motywy interfejsu (src/renderer/themes.css); „klasyczny” = wygląd sprzed wersji 1.8
+const PALETTES = { zeszyt: "Zeszyt", kolorowy: "Kolorowy", granat: "Granatowy", kontrast: "Wysoki kontrast", klasyczny: "Klasyczny (jasnoszary)" };
+const DEFAULT_PALETTE = "zeszyt";
+const paletteOf = () => (Object.hasOwn(PALETTES, readConfig().palette || "") ? readConfig().palette : DEFAULT_PALETTE);
 function setPalette(p) {
-  if (!PALETTES[p]) return;
+  if (!Object.hasOwn(PALETTES, p)) return;
   writeConfig({ ...readConfig(), palette: p });
   send("theme:palette", p);
   buildMenu();
 }
+const lookOf = () => ({ palette: paletteOf(), theme: themeOf() });
+// tło okna przed wczytaniem strony – jak tło motywu, żeby nie mignęło na biało w trybie ciemnym
+const windowBackground = () => (nativeTheme.shouldUseDarkColors ? "#14171c" : "#f4f6fa");
 
 // ================== aktualizacje (GitHub Releases) ==================
 let updater = null;
@@ -403,7 +406,7 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 700,
     title: "Generator sprawdzianów",
-    backgroundColor: "#f5f6f8",
+    backgroundColor: windowBackground(),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -476,13 +479,14 @@ function buildMenu() {
         { label: "Linie na odpowiedź", type: "checkbox", checked: uiState.showLines, click: act("toggle", "showLines") },
         { label: "Podsumowanie na końcu", type: "checkbox", checked: uiState.showSummary, click: act("toggle", "showSummary") },
         { type: "separator" },
+        { label: "Wygląd…", click: act("look") },
         {
           label: "Motyw",
-          submenu: Object.entries(THEMES).map(([key, label]) => ({ label, type: "radio", checked: (readConfig().theme || "system") === key, click: () => setTheme(key) })),
+          submenu: Object.entries(PALETTES).map(([key, label]) => ({ label, type: "radio", checked: paletteOf() === key, click: () => setPalette(key) })),
         },
         {
-          label: "Kolory",
-          submenu: Object.entries(PALETTES).map(([key, label]) => ({ label, type: "radio", checked: paletteOf() === key, click: () => setPalette(key) })),
+          label: "Jasny czy ciemny",
+          submenu: Object.entries(THEMES).map(([key, label]) => ({ label, type: "radio", checked: themeOf() === key, click: () => setTheme(key) })),
         },
         { type: "separator" },
         { label: "Powiększ", role: "zoomIn", accelerator: "CmdOrCtrl+=" },
@@ -604,6 +608,14 @@ ipcMain.handle("key:setPassword", (_e, { oldPw, newPw }) => {
 });
 
 ipcMain.handle("prefs:get", () => readConfig().prefs || {});
+
+// okno „Wygląd” w programie (to samo co Widok → Motyw / Jasny czy ciemny)
+ipcMain.handle("look:get", () => lookOf());
+ipcMain.handle("look:set", (_e, look) => {
+  if (look && look.palette) setPalette(String(look.palette));
+  if (look && look.theme) setTheme(String(look.theme));
+  return lookOf();
+});
 
 ipcMain.handle("prefs:save", (_e, prefs) => {
   const cfg = readConfig();

@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld("api", {
   // menu aplikacji i stan interfejsu (zaznaczenia w menu)
   onMenu: listen("menu"),
   onPalette: listen("theme:palette"),
+  lookGet: () => ipcRenderer.invoke("look:get"),
+  lookSet: (look) => ipcRenderer.invoke("look:set", look),
   setUiState: (s) => ipcRenderer.send("ui:state", s),
   confirm: (message, detail, ok) => ipcRenderer.invoke("confirm", { message, detail, ok }),
   // hasło rodzica
