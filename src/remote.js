@@ -21,6 +21,7 @@ const AUTO_STOP_MS = 3 * 3600 * 1000;
 const CLIENT_RE = /^[a-f0-9]{16,40}$/;
 
 let server = null;
+let lastPort = 0; // ten sam port po ponownym uruchomieniu – stary adres na tablecie znowu działa
 let session = null; // { token, test, key, clients, urls, stopTimer }
 let onSubmit = null; // (payload) => Promise<result>
 let onEvent = null; // (event) => void – informacja dla okna programu
@@ -90,7 +91,11 @@ const cleanName = (s) => String(s || "").replace(/[\u0000-\u001f]/g, "").trim().
 
 async function handle(req, res) {
   const m = req.url.match(/^\/t\/([a-f0-9]{32})(\/[a-z.]*)?$/);
-  if (!session || !m || !crypto.timingSafeEqual(Buffer.from(m[1]), Buffer.from(session.token))) return send(res, 404, "text/plain; charset=utf-8", "Nie znaleziono. Zeskanuj nowy kod QR z programu.");
+  if (!session || !m || !crypto.timingSafeEqual(Buffer.from(m[1]), Buffer.from(session.token))) {
+    // tablet wysyła odpowiedzi, a program już nie udostępnia tego sprawdzianu – czytelny powód zamiast „błędu”
+    if (req.method === "POST") return json(res, 410, { ok: false, code: "stopped", error: "Udostępnianie tego sprawdzianu jest zatrzymane w programie na komputerze." });
+    return send(res, 404, "text/plain; charset=utf-8", "Nie znaleziono. Zeskanuj nowy kod QR z programu.");
+  }
   const sub = m[2] || "/";
   if (req.method === "GET" && FILES[sub]) {
     const [file, type] = FILES[sub];
@@ -107,7 +112,7 @@ async function handle(req, res) {
   } catch {
     return json(res, 400, { ok: false, error: "Nieprawidłowe dane." });
   }
-  if (!session) return json(res, 410, { ok: false, error: "Udostępnianie zostało zatrzymane." });
+  if (!session) return json(res, 410, { ok: false, code: "stopped", error: "Udostępnianie tego sprawdzianu jest zatrzymane w programie na komputerze." });
 
   if (sub === "/hello") {
     const c = client(data.c);
@@ -140,17 +145,33 @@ async function handle(req, res) {
         payload.quiz = c.tally.summary(); // punkty liczy serwer, nie tablet
       }
       const result = onSubmit ? await onSubmit(payload) : null;
-      if (result && result.error) return json(res, 409, { ok: false, error: "Ten sprawdzian nie jest już otwarty w programie." });
+      if (result && result.error) return json(res, 409, { ok: false, code: "rejected", error: "Program na komputerze nie przyjął odpowiedzi. Spróbuj jeszcze raz za chwilę." });
       return json(res, 200, { ok: true, result });
     } catch (e) {
-      return json(res, 500, { ok: false, error: "Program nie przyjął odpowiedzi. Spróbuj jeszcze raz." });
+      // program nie odpowiedział w 15 s (np. okno jest zajęte) – odpowiedzi zostają na tablecie
+      return json(res, 503, { ok: false, code: "busy", error: "Program na komputerze nie odpowiada. Spróbuj jeszcze raz za chwilę." });
     }
   }
   send(res, 405, "text/plain; charset=utf-8", "Niedozwolone.");
 }
 
-/** Uruchamia (lub odświeża) udostępnianie. test – treść dla tabletu (bez odpowiedzi), key – klucz quizu (zostaje tutaj). */
-async function start(test, key = null) {
+function listen(port) {
+  return new Promise((resolve, reject) => {
+    const fail = (e) => reject(e);
+    server.once("error", fail);
+    server.listen(port, "0.0.0.0", () => {
+      server.off("error", fail);
+      resolve();
+    });
+  });
+}
+
+/**
+ * Uruchamia (lub odświeża) udostępnianie. test – treść dla tabletu (bez odpowiedzi), key – klucz quizu (zostaje tutaj).
+ * opts.token – klucz adresu z poprzedniego udostępnienia tego samego sprawdzianu: adres się nie zmienia,
+ * więc tablet z otwartą stroną może wysłać odpowiedzi także po zatrzymaniu i ponownym uruchomieniu.
+ */
+async function start(test, key = null, opts = {}) {
   const addrs = lanAddresses();
   if (!addrs.length) throw new Error("Komputer nie jest połączony z siecią lokalną (Wi-Fi lub kabel). Tablet musi być w tej samej sieci.");
   if (!server) {
@@ -161,13 +182,16 @@ async function start(test, key = null) {
         } catch {}
       }));
     server.requestTimeout = 30000;
-    await new Promise((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "0.0.0.0", resolve);
-    });
+    try {
+      await listen(lastPort);
+    } catch (e) {
+      if (!lastPort) throw e;
+      await listen(0); // port zajęty przez inny program – nowy adres
+    }
+    lastPort = server.address().port;
   }
   if (session && session.stopTimer) clearTimeout(session.stopTimer);
-  const token = crypto.randomBytes(16).toString("hex");
+  const token = /^[a-f0-9]{32}$/.test(String(opts.token || "")) ? opts.token : crypto.randomBytes(16).toString("hex");
   const port = server.address().port;
   session = {
     token,
@@ -177,7 +201,7 @@ async function start(test, key = null) {
     urls: addrs.map((a) => `http://${a.address}:${port}/t/${token}/`),
     stopTimer: setTimeout(stop, AUTO_STOP_MS),
   };
-  return { url: session.urls[0], others: session.urls.slice(1) };
+  return { url: session.urls[0], others: session.urls.slice(1), token };
 }
 
 function stop() {

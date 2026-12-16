@@ -128,7 +128,7 @@ function suggestMatName() {
   return [S, topic].filter(Boolean).join(" – ");
 }
 
-async function createMaterial(name) {
+async function createMaterial(name, msg) {
   clearTimeout(matTimer);
   matTimer = 0;
   state.material = { id: newId("m"), name, createdAt: new Date().toISOString() };
@@ -136,7 +136,34 @@ async function createMaterial(name) {
   renderMatBar();
   await matQueue(matSnapshot());
   renderMatBar();
-  toast(`Zapisano materiał „${name}”. Kolejne zmiany zapiszą się same.`);
+  toast(msg || `Zapisano materiał „${name}”. Kolejne zmiany zapiszą się same.`, false, 6000);
+}
+
+/** Strony z listy, które nie należą ani do zapisanego materiału, ani do otwartego sprawdzianu. */
+function loosePages() {
+  if (state.material) return [];
+  const testHashes = new Set((state.test && state.test.pageHashes) || []);
+  return state.pages.filter((p) => !testHashes.has(p.hash));
+}
+
+/**
+ * Nowy materiał – z Biblioteki albo z ekranu materiału, także gdy inny materiał jest otwarty
+ * (ten zapisuje się sam). Niezapisane strony z listy przechodzą do nowego materiału – nic nie ginie.
+ */
+async function startNewMaterial(name) {
+  if (state.generating) return toast("Poczekaj, aż AI skończy układać zadania.", true);
+  const keep = loosePages();
+  await replacePages(keep);
+  state.material = null;
+  matSig = "";
+  renderThumbs();
+  await createMaterial(name, keep.length ? `Nowy materiał „${name}” – ${keep.length} ${plural(keep.length, "strona", "strony", "stron")} z listy już w nim jest. Dodaj kolejne zdjęcia albo PDF.` : `Nowy materiał „${name}”. Dodaj zdjęcia stron albo PDF – zapiszą się same.`);
+  showSetup("material");
+  if (state.page === "test") $(".material-card").scrollIntoView({ block: "start" });
+}
+function newMaterial() {
+  if (state.generating) return toast("Poczekaj, aż AI skończy układać zadania.", true);
+  openMatDialog("new");
 }
 
 async function openMaterial(id) {
@@ -242,14 +269,18 @@ function openMatDialog(mode, id) {
   if (mode === "rename" && !cur) return;
   mats.dlg = { mode, id: mode === "rename" ? id : null };
   const n = state.pages.length;
-  $("#mat-dlg-title").textContent = mode === "rename" ? "Zmień nazwę materiału" : "Zapisz materiał";
+  const loose = mode === "new" ? loosePages().length : 0;
+  $("#mat-dlg-title").textContent = mode === "rename" ? "Zmień nazwę materiału" : mode === "new" ? "Nowy materiał" : "Zapisz materiał";
   $("#mat-dlg-info").textContent =
     mode === "rename"
       ? "Nazwa pomaga odnaleźć materiał w Bibliotece, np. „Angielski Unit 3” albo „Historia – Filip – starożytna Grecja”."
-      : `${n} ${plural(n, "strona", "strony", "stron")} z listy zapisze się pod tą nazwą razem z przedmiotem, klasą i językiem sprawdzianu. Później dodane, usunięte albo obrócone strony zapiszą się same.`;
-  $("#mat-name").value = cur ? cur.name : suggestMatName();
+      : mode === "new"
+        ? `Materiał to nazwany zestaw stron podręcznika, np. „Angielski Unit 3” albo „Historia – Filip – starożytna Grecja”. Po nadaniu nazwy dodasz zdjęcia stron lub PDF – zapiszą się same.${loose ? ` Niezapisane strony z listy (${loose}) trafią do tego materiału.` : ""}${state.material ? ` Materiał „${state.material.name}” jest zapisany – wrócisz do niego z Biblioteki.` : ""}`
+        : `${n} ${plural(n, "strona", "strony", "stron")} z listy zapisze się pod tą nazwą razem z przedmiotem, klasą i językiem sprawdzianu. Później dodane, usunięte albo obrócone strony zapiszą się same.`;
+  $("#mat-name").value = cur ? cur.name : mode === "new" ? (loose ? suggestMatName() : "") : suggestMatName();
+  $("#mat-name").placeholder = "np. Angielski Unit 3";
   $("#mat-error").textContent = "";
-  $("#btn-mat-ok").textContent = mode === "rename" ? "Zmień nazwę" : "Zapisz";
+  $("#btn-mat-ok").textContent = mode === "rename" ? "Zmień nazwę" : mode === "new" ? "Utwórz materiał" : "Zapisz";
   $("#modal-mat").classList.remove("hidden");
   setTimeout(() => {
     $("#mat-name").focus();
@@ -269,6 +300,7 @@ async function submitMatDialog() {
   closeMatDialog();
   mats.dlg = null;
   if (d.mode === "rename") await renameMaterial(d.id, name);
+  else if (d.mode === "new") await startNewMaterial(name);
   else await createMaterial(name);
 }
 $("#btn-mat-ok").addEventListener("click", submitMatDialog);
@@ -287,13 +319,14 @@ function renderMatBar() {
   const more = mats.list.length
     ? `<button class="btn ghost" data-mat="list" title="Wszystkie zapisane materiały (Biblioteka)"><svg class="ico"><use href="#i-library"/></svg> Moje materiały <span class="count">${mats.list.length}</span></button>`
     : "";
+  const newBtn = `<button class="btn ghost" data-mat="new" title="Nowy, pusty materiał – obecny zapisuje się sam"><svg class="ico"><use href="#i-plus"/></svg> Nowy materiał</button>`;
   if (m) {
     const busy = Boolean(matTimer) || matSignature() !== matSig;
     el.className = "mat-bar on";
     el.innerHTML = `<svg class="mat-ico"><use href="#i-bookmark"/></svg>
-      <div class="mat-name"><b>${esc(m.name)}</b><small>${busy ? "zapisuję zmiany…" : "zapisany materiał – zmiany zapisują się same"}</small></div>
+      <div class="mat-name"><b>${esc(m.name)}</b><small>${busy ? "zapisuję zmiany…" : "zmiany zapisują się same"}</small></div>
       <div class="mat-acts"><button class="icon-btn mat-edit" data-mat="rename" title="Zmień nazwę"><svg><use href="#i-pen"/></svg></button>
-      <button class="btn ghost" data-mat="close" title="Zamknij ten materiał i zacznij od pustej listy stron"><svg class="ico"><use href="#i-x"/></svg> Zamknij</button>${more}</div>`;
+      <button class="btn ghost" data-mat="close" title="Zamknij ten materiał i zacznij od pustej listy stron"><svg class="ico"><use href="#i-x"/></svg> Zamknij</button>${newBtn}${more}</div>`;
   } else if (state.pages.length) {
     el.className = "mat-bar";
     el.innerHTML = `<svg class="mat-ico"><use href="#i-bookmark"/></svg>
@@ -306,7 +339,7 @@ function renderMatBar() {
         .slice(0, 6)
         .map((x) => `<button class="mat-chip" data-mat="open" data-mid="${esc(x.id)}" title="${esc(x.name)} – ${x.n} ${plural(x.n, "strona", "strony", "stron")}${x.subject ? " · " + esc(x.subject) : ""}"><svg class="ico"><use href="#i-bookmark"/></svg><span>${esc(x.name)}</span></button>`)
         .join("")}</div>
-      ${mats.list.length > 6 ? `<button class="btn ghost" data-mat="list">Wszystkie (${mats.list.length})</button>` : ""}`;
+      ${mats.list.length > 6 ? `<button class="btn ghost" data-mat="list">Wszystkie (${mats.list.length})</button>` : ""}${newBtn}`;
   } else {
     el.className = "mat-bar hidden";
     el.innerHTML = "";
@@ -323,6 +356,7 @@ $("#mat-bar").addEventListener("click", (e) => {
   if (!b || state.generating) return;
   const a = b.dataset.mat;
   if (a === "save") return openMatDialog("save");
+  if (a === "new") return newMaterial();
   if (a === "rename") return state.material && openMatDialog("rename", state.material.id);
   if (a === "close") return closeMaterial();
   if (a === "list") return openMaterials();
@@ -335,6 +369,7 @@ renderLibrary = function () {
   document.querySelectorAll("#lib-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === mats.tab));
   $("#lib-n-tests").textContent = lib.list.length;
   $("#lib-n-mats").textContent = mats.list.length;
+  $("#lib-new-label").textContent = mats.tab === "mats" ? "Nowy materiał" : "Nowy sprawdzian";
   if (mats.tab === "mats") return renderLibraryMats();
   $("#lib-q").placeholder = "Szukaj: tytuł, temat, przedmiot, materiał, treść pytań…";
   $("#btn-open").classList.remove("hidden");
@@ -365,16 +400,17 @@ function renderLibraryMats() {
             ${x.topics && x.topics.length ? `<div class="lib-topics">${x.topics.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
             <div class="lib-foot">
               <span class="muted small">${k ? `${k} ${plural(k, "sprawdzian", "sprawdziany", "sprawdzianów")}` : "jeszcze bez sprawdzianu"}</span>
-              <span class="lib-actions"><button class="icon-btn edit" data-mact="rename" title="Zmień nazwę"><svg><use href="#i-pen"/></svg></button><button class="icon-btn" data-mact="delete" title="Usuń materiał"><svg><use href="#i-trash"/></svg></button><button class="btn primary" data-mact="open">Otwórz</button></span>
+              <span class="lib-actions"><button class="icon-btn edit" data-mact="rename" title="Zmień nazwę"><svg><use href="#i-pen"/></svg></button><button class="icon-btn" data-mact="delete" title="Usuń materiał"><svg><use href="#i-trash"/></svg></button><button class="btn primary" data-mact="open" title="Strony materiału i ustawienia – stąd utworzysz sprawdzian">Otwórz</button></span>
             </div>
+            ${x.read ? `<div class="lib-quick"><span class="muted small">Z tego materiału:</span><button class="btn ghost small" data-mact="cards"><svg class="ico"><use href="#i-cards"/></svg> Fiszki</button><button class="btn ghost small" data-mact="plan"><svg class="ico"><use href="#i-calendar"/></svg> Plan nauki</button></div>` : ""}
           </div>`;
         })
         .join("")}</div>`
     : `<div class="hist-empty"><div class="empty-icon"><svg><use href="#i-bookmark"/></svg></div><b>${mats.list.length ? "Nic nie pasuje do wyszukiwania" : "Nie ma jeszcze zapisanych materiałów"}</b><span>${
         mats.list.length
           ? "Zmień wyszukiwane słowa albo przedmiot."
-          : "Dodaj zdjęcia stron na ekranie „Nowy sprawdzian” i kliknij „Zapisz materiał…”. Nadaj nazwę, np. „Angielski Unit 3” albo „Historia – Filip – starożytna Grecja”."
-      }</span>${mats.list.length ? "" : `<button class="btn primary" data-mact="setup"><svg class="ico"><use href="#i-plus"/></svg> Dodaj materiał</button>`}</div>`;
+          : "Materiał to nazwany zestaw stron podręcznika, np. „Angielski Unit 3” albo „Historia – Filip – starożytna Grecja”. Z jednego materiału robisz wiele sprawdzianów, fiszki i plan nauki."
+      }</span>${mats.list.length ? "" : `<button class="btn primary" data-mact="new"><svg class="ico"><use href="#i-plus"/></svg> Nowy materiał</button>`}</div>`;
 }
 
 $("#lib-tabs").addEventListener("click", (e) => {
@@ -388,9 +424,11 @@ $("#lib-body").addEventListener("click", (e) => {
   const b = e.target.closest("[data-mact]");
   if (!b) return;
   if (b.dataset.mact === "setup") return showSetup("material");
+  if (b.dataset.mact === "new") return newMaterial();
   const id = e.target.closest("[data-mid]")?.dataset.mid;
   if (!id) return;
   if (b.dataset.mact === "open") return openMaterial(id);
+  if (b.dataset.mact === "cards" || b.dataset.mact === "plan") return learnFromMaterial(id, b.dataset.mact);
   if (b.dataset.mact === "rename") return openMatDialog("rename", id);
   if (b.dataset.mact === "delete") return deleteMaterial(id);
 });
@@ -422,6 +460,25 @@ loadProjectData = function (data) {
   }
   return loadProjectDataMat(data);
 };
+
+/** Fiszki albo plan nauki z zapisanego materiału (bez otwierania go na ekranie „Sprawdzian”). */
+function learnFromMaterial(id, kind) {
+  planUi.source = "mat:" + id;
+  planUi.tab = kind === "cards" ? "cards" : "plan";
+  planUi.creating = true;
+  planUi.editDeck = null;
+  planUi.titleTouched = false;
+  openLearn();
+}
+
+$("#btn-lib-new").addEventListener("click", async () => {
+  if (mats.tab === "mats") return newMaterial();
+  if (state.test && state.test.questions && state.test.questions.length) {
+    await newTest();
+    if (state.test) return; // rodzic anulował
+  }
+  showSetup("material");
+});
 
 const prevMenuExtraMat = onMenuExtra;
 onMenuExtra = function (action, arg) {

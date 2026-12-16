@@ -25,7 +25,7 @@ function normalizeFigures(figs, scaleX = 1, scaleY = 1) {
       const raw = Array.isArray(f.bbox_2d) ? f.bbox_2d : [f.x1, f.y1, f.x2, f.y2];
       if (raw.length !== 4 || raw.some((v) => !Number.isFinite(+v))) return null;
       const [a, b, c, d] = raw.map((v, i) => Math.max(0, Math.min(1000, Math.round(+v * (i % 2 ? scaleY : scaleX)))));
-      return { box: { x0: Math.min(a, c), y0: Math.min(b, d), x1: Math.max(a, c), y1: Math.max(b, d) }, caption: String(f.caption || "").trim(), shows: String(f.shows || "").trim(), labels: (Array.isArray(f.labels) ? f.labels : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 12) };
+      return { box: { x0: Math.min(a, c), y0: Math.min(b, d), x1: Math.max(a, c), y1: Math.max(b, d) }, caption: String(f.caption || "").trim(), shows: String(f.shows || "").trim(), labels: (Array.isArray(f.labels) ? f.labels : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 12), filled: f.filled === true };
     })
     .filter((f) => f && f.box.x1 - f.box.x0 >= 30 && f.box.y1 - f.box.y0 >= 30);
 }

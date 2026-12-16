@@ -54,6 +54,7 @@
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
       <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/></symbol>
       <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h0"/></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 6.1c.5-.1.9-.1 1.4-.1 5 0 8.6 4.3 9.6 6-.5.8-1.4 2-2.7 3.2M6.6 7.6C4.5 8.9 3 10.8 2.4 12c1 1.7 4.6 6 9.6 6 1.6 0 3-.4 4.3-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
       <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></symbol>
       <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/></symbol>
       <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
@@ -322,7 +323,10 @@
           <div class="page">
             <div class="page-head">
               <div><h1>Biblioteka</h1><p class="lead" id="lib-info"></p></div>
-              <button class="btn" id="btn-open" title="Otwórz sprawdzian zapisany w pliku (Ctrl+O)"><svg class="ico"><use href="#i-open"/></svg> Otwórz z pliku…</button>
+              <div class="head-actions">
+                <button class="btn" id="btn-open" title="Otwórz sprawdzian zapisany w pliku (Ctrl+O)"><svg class="ico"><use href="#i-open"/></svg> Otwórz z pliku…</button>
+                <button class="btn primary" id="btn-lib-new"><svg class="ico"><use href="#i-plus"/></svg> <span id="lib-new-label">Nowy sprawdzian</span></button>
+              </div>
             </div>
             <div class="segmented lib-tabs" id="lib-tabs"><button data-tab="tests" class="active"><svg class="ico"><use href="#i-doc"/></svg> Sprawdziany <span class="count" id="lib-n-tests">0</span></button><button data-tab="mats"><svg class="ico"><use href="#i-bookmark"/></svg> Materiały <span class="count" id="lib-n-mats">0</span></button></div>
             <div class="toolbar">
@@ -359,6 +363,7 @@
             <div class="class-idle card" id="class-idle">
               <svg class="big-ico"><use href="#i-users"/></svg>
               <h2>Sesja klasy nie jest uruchomiona</h2>
+              <div class="class-pick"><label class="field-label" for="class-test">Co uczniowie rozwiązują?</label><select id="class-test" class="select"></select></div>
               <p class="muted" id="class-idle-text">Wybierz powyżej, co uczniowie mają rozwiązywać, i kliknij „Rozpocznij”.</p>
               <button class="btn primary big" id="btn-class-start">Rozpocznij sesję klasy</button>
             </div>
@@ -513,19 +518,21 @@
   <div id="modal-crop" class="modal hidden no-print">
     <div class="modal-box wide">
       <div class="crop-head">
-        <h2>Wybierz fragment strony</h2>
-        <span class="muted">Zaznacz myszką prostokąt z grafiką.</span>
+        <h2>Rysunek do zadania</h2>
+        <div class="segmented crop-mode" id="crop-mode"><button data-cmode="crop" class="active"><svg class="ico"><use href="#i-crop"/></svg> Kadr</button><button data-cmode="mask"><svg class="ico"><use href="#i-eye-off"/></svg> Zasłoń napisy</button></div>
+        <span class="muted" id="crop-hint">Zaznacz myszką prostokąt z grafiką.</span>
       </div>
       <div id="crop-pages" class="crop-pages"></div>
       <div class="crop-stage-wrap">
         <div id="crop-stage" class="crop-stage">
           <img id="crop-img" alt="" draggable="false" />
           <div id="crop-rect" class="crop-rect hidden"></div>
+          <div id="crop-masks"></div>
         </div>
       </div>
       <div class="modal-actions">
         <button class="btn ghost" id="btn-crop-cancel">Anuluj</button>
-        <button class="btn primary" id="btn-crop-save">Zapisz wycinek</button>
+        <button class="btn primary" id="btn-crop-save">Zapisz rysunek</button>
       </div>
     </div>
   </div>
@@ -592,16 +599,17 @@
       <ol class="help-list">
         <li><b>Nowy sprawdzian</b> – dodaj zdjęcia stron, PDF albo folder (AI czyta strony w tle i zapamiętuje je na stałe), zaznacz strony, wybierz ustawienia i kliknij „Generuj” (Ctrl+G).</li>
         <li><b>Poprawki</b> – kliknij w tekst, aby go zmienić; najedź na zadanie, aby zobaczyć opcje: inne zadanie, kolejność, punkty, grafika.</li>
+        <li><b>Rysunki</b> – napisy na rysunku, które zdradzają odpowiedź, program zasłania sam. Jeśli czegoś nie zasłonił, przy rysunku pojawi się ostrzeżenie. Przycisk „Zasłoń napisy” (pod rysunkiem albo po najechaniu na niego) pozwala zaznaczyć myszką napis do zasłonięcia; kliknięcie zasłonięcia je usuwa. Rysunki z ćwiczeń już uzupełnionych (np. odręcznie) nie trafiają do zadań.</li>
         <li><b>Klucz odpowiedzi</b> (Ctrl+2) jest chroniony hasłem rodzica, ustawianym przy pierwszym otwarciu. Zmiana: Narzędzia → Zmień hasło rodzica.</li>
         <li><b>Drukuj / PDF</b> (Ctrl+P, Ctrl+E). Sprawdzian i klucz drukują się osobno; na końcu jest podsumowanie punktów i skala ocen.</li>
         <li><b>Rozwiąż</b> (Ctrl+3) – dziecko rozwiązuje na komputerze. Po zakończeniu: wynik, „Wyjaśnij moje błędy”, powtórka błędów, a po podaniu hasła – podpowiedź oceny zadań otwartych z AI.</li>
-        <li><b>Rozwiąż inaczej</b> (przycisk nad kartką): na tablecie lub telefonie (Ctrl+T), quiz-gra (Ctrl+J), tryb klasy oraz sprawdzanie wydrukowanej kartki ze zdjęcia (Ctrl+K).</li>
+        <li><b>Rozwiąż inaczej</b> (przycisk nad kartką): na tablecie lub telefonie (Ctrl+T), quiz-gra (Ctrl+J), tryb klasy oraz sprawdzanie wydrukowanej kartki ze zdjęcia (Ctrl+K). Gdy tablet jest połączony, komputer nie przechodzi w uśpienie. Jeśli wysłanie odpowiedzi się nie uda, tablet trzyma je u siebie i wyśle sam, gdy połączenie wróci; wynik trafia do Historii także wtedy, gdy w programie otworzysz w tym czasie inny sprawdzian.</li>
         <li><b>Odpytywanie na głos</b> (Ctrl+U, menu „Rozwiąż inaczej”) – program czyta pytania, a dziecko odpowiada mówiąc albo klikając; od razu słyszy, czy dobrze. W trybie „Rozwiąż” przy zadaniach są przyciski: głośnik (czyta zadanie) i mikrofon (odpowiedź głosem). Ustawienia: Narzędzia → Głos – czytanie i mikrofon. Rozpoznawanie mowy pobiera się raz i działa bez internetu. Sprawdziany z angielskiego (Ustawienia → Język sprawdzianu) czyta angielski głos, a dziecko odpowiada po angielsku.</li>
         <li><b>Nauka</b> (Ctrl+L) – plan nauki przed sprawdzianem (codzienna kartkówka i próbny sprawdzian) oraz fiszki z powtórkami.</li>
         <li><b>Biblioteka</b> (Ctrl+B) – każdy sprawdzian zapisuje się sam; wyszukiwanie po tytule, temacie, przedmiocie i treści pytań.</li>
-        <li><b>Zapisane materiały</b> – strony podręcznika możesz zapisać pod nazwą, np. „Angielski Unit 3” albo „Historia – Filip – starożytna Grecja” (karta „Materiał” → „Zapisz materiał…”). Potem dodane lub usunięte strony zapisują się same. Materiał otworzysz jednym kliknięciem na ekranie „Nowy sprawdzian” albo w Bibliotece → Materiały – razem z przedmiotem, klasą i językiem.</li>
+        <li><b>Materiały</b> – nazwane zestawy stron podręcznika, np. „Angielski Unit 3” albo „Historia – Filip – starożytna Grecja”. Nowy materiał: Biblioteka → Materiały → „Nowy materiał” albo przycisk „Nowy materiał” na karcie „Materiał” (także gdy inny materiał jest otwarty). Strony z listy zapiszesz też przyciskiem „Zapisz materiał…”. Dodane lub usunięte strony zapisują się same. Z karty materiału w Bibliotece od razu zrobisz fiszki albo plan nauki.</li>
         <li><b>Historia wyników</b> (Ctrl+H) – wszystkie podejścia z wykresem postępów i skutecznością w rodzajach zadań.</li>
-        <li><b>Klasa</b> – wiele tabletów z jednym kodem, wyniki na żywo, najczęstsze błędy, zestawienie do Excela.</li>
+        <li><b>Klasa</b> – wiele tabletów z jednym kodem, wyniki na żywo, najczęstsze błędy, zestawienie do Excela. Sprawdzian wybierasz z listy na ekranie „Klasa” – także z Biblioteki.</li>
         <li><b>Profile i odznaki</b> – osobna historia, odznaki i seria dni nauki dla każdego dziecka. Profil wybierasz na dole paska bocznego.</li>
         <li><b>Wygląd</b> (przycisk na dole paska bocznego albo Widok → Wygląd) – motyw: „Zeszyt” (kartka w kratkę, czerwony margines), „Kolorowy” (każda sekcja w swoim kolorze, odpowiedzi A–D w różnych kolorach), „Granatowy”, „Wysoki kontrast” (czarny tekst, grube ramki, większa czcionka) albo „Klasyczny”; do tego jasny, ciemny albo jak w systemie.</li>
         <li><b>Grupa B</b> (menu „⋯” nad kartką) – druga wersja sprawdzianu, przemieszana albo z innymi zadaniami.</li>

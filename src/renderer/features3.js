@@ -506,13 +506,14 @@ function ivLabel(st, r) {
 }
 
 async function createDeck(pages, count) {
-  if (!pages.length) return toast("Najpierw dodaj i zaznacz przeczytane strony w Materiale.", true), null;
+  if (!pages.length) return toast("Wybierz materiał z przeczytanymi stronami – zapisany materiał albo strony dodane na ekranie „Sprawdzian”.", true), null;
+  const ls = learnSettings();
   if (!(await refreshAi())) return openAiSetup(), null;
   if (state.generating) return toast("AI jest teraz zajęte – spróbuj za chwilę.", true), null;
   const res = await window.api.aiTask("cards", {
     pages: pages.map((p) => ({ title: p.analysis.title, text: (p.analysis.text || "").slice(0, Math.max(1500, Math.floor(10000 / pages.length))) })),
     count,
-    settings: { grade: state.settings.grade, subject: state.settings.subject, testLang: settingsLang() },
+    settings: { grade: ls.grade, subject: ls.subject, testLang: ls.lang },
   });
   if (!res.ok) return toast(res.error, true), null;
   const cards = uniq(
@@ -520,7 +521,7 @@ async function createDeck(pages, count) {
     (c) => c.front.toLowerCase()
   ).map((c) => ({ id: newId("c"), ...c }));
   if (!cards.length) return toast("AI nie przygotowało fiszek – spróbuj jeszcze raz.", true), null;
-  const deck = { id: newId("d"), title: cleanText(res.data.title) || pages[0].analysis.title || "Fiszki", subject: state.settings.subject || "", createdAt: new Date().toISOString(), pageHashes: pages.map((p) => p.hash), cards };
+  const deck = { id: newId("d"), title: cleanText(res.data.title) || pages[0].analysis.title || "Fiszki", subject: ls.subject, createdAt: new Date().toISOString(), pageHashes: pages.map((p) => p.hash), cards };
   decks.decks.unshift(deck);
   await saveDecks();
   return deck;
@@ -684,12 +685,20 @@ function openLearn(tab) {
 function learnSources() {
   const selected = state.pages.filter((p) => p.selected && p.analysis && (p.analysis.text || "").length > 40);
   const fromTest = state.test ? pagesForTest(state.test) : [];
-  return { selected, fromTest };
+  // zapisane materiały (z przeczytanymi stronami) – bez otwierania ich na ekranie „Sprawdzian”
+  const saved = typeof mats !== "undefined" ? mats.list.filter((m) => m.read > 0) : [];
+  return { selected, fromTest, saved };
 }
+const matOfSource = () => (String(planUi.source).startsWith("mat:") && typeof mats !== "undefined" ? mats.list.find((m) => "mat:" + m.id === planUi.source) : null);
 
 function renderLearn() {
   document.querySelectorAll("#learn-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.ltab === planUi.tab));
   $("#learn-body").innerHTML = planUi.tab === "plan" ? planTabHtml() : cardsTabHtml();
+  const pt = $("#plan-title");
+  if (pt) {
+    pt.value = planUi.titleTouched && planUi.titleValue != null ? planUi.titleValue : defaultPlanTitle();
+    pt.addEventListener("input", () => ((planUi.titleTouched = true), (planUi.titleValue = pt.value)));
+  }
   const d = $("#plan-date");
   if (d && !d.value) {
     const t = new Date(Date.now() + DAY);
@@ -702,13 +711,49 @@ function renderLearn() {
 }
 
 function sourcePicker(name) {
-  const { selected, fromTest } = learnSources();
+  const { selected, fromTest, saved } = learnSources();
   if (planUi.source === "selected" && !selected.length && fromTest.length) planUi.source = "test";
-  const opt = (val, label, pages) => `<label class="src-opt ${pages.length ? "" : "disabled"}"><input type="radio" name="${name}" value="${val}" ${planUi.source === val ? "checked" : ""} ${pages.length ? "" : "disabled"} />
-    <span><b>${label} (${pages.length})</b><small>${pages.length ? esc(pages.map((p) => p.analysis.title).filter(Boolean).slice(0, 4).join(" · ")) : "brak przeczytanych stron"}</small></span></label>`;
-  return `<div class="src-list">${opt("selected", "Strony zaznaczone w Materiale", selected)}${opt("test", "Strony bieżącego sprawdzianu", fromTest)}</div>`;
+  if (planUi.source === "selected" && !selected.length && !fromTest.length && saved.length) planUi.source = "mat:" + saved[0].id;
+  const opt = (val, label, n, small, enabled = n > 0) => `<label class="src-opt ${enabled ? "" : "disabled"}"><input type="radio" name="${name}" value="${esc(val)}" ${planUi.source === val ? "checked" : ""} ${enabled ? "" : "disabled"} />
+    <span><b>${label} (${n})</b><small>${enabled ? esc(small) : "brak przeczytanych stron"}</small></span></label>`;
+  const titles = (pages) => pages.map((p) => p.analysis.title).filter(Boolean).slice(0, 4).join(" · ");
+  // puste źródła pokazujemy tylko wtedy, gdy nie ma żadnego innego (żeby było widać, skąd wziąć strony)
+  const none = !selected.length && !fromTest.length && !saved.length;
+  return `<div class="src-list">${selected.length || none ? opt("selected", "Strony zaznaczone na ekranie „Sprawdzian”", selected.length, titles(selected)) : ""}${fromTest.length || none ? opt("test", "Strony bieżącego sprawdzianu", fromTest.length, titles(fromTest)) : ""}${saved
+    .map((m) => opt("mat:" + m.id, `<svg class="ico"><use href="#i-bookmark"/></svg> ${esc(m.name)}`, m.read, ["zapisany materiał", ...(m.topics || []).slice(0, 3)].join(" · ")))
+    .join("")}</div>${saved.length ? "" : `<p class="muted small">Zapisane materiały (np. „Angielski Unit 3”) też pojawią się tutaj – utworzysz je w Bibliotece → Materiały.</p>`}`;
 }
-const pickedPages = () => (planUi.source === "test" ? learnSources().fromTest : learnSources().selected);
+/** Strony wybranego źródła; zapisany materiał wczytujemy z dysku (sam tekst stron – bez zdjęć). */
+async function pickedPages() {
+  const src = learnSources();
+  if (planUi.source === "test") return src.fromTest;
+  if (!String(planUi.source).startsWith("mat:")) return src.selected;
+  try {
+    const data = JSON.parse(await window.api.matsLoad(planUi.source.slice(4)));
+    return (data.pages || [])
+      .filter((p) => p.analysis && (p.analysis.text || "").length > 40)
+      .map((p) => {
+        const v = { id: p.id || newId("p"), hash: p.hash, name: p.name || "", analysis: { ...p.analysis, figures: [] }, selected: false, status: "done" };
+        if (!virtualPages.has(p.hash)) virtualPages.set(p.hash, v);
+        return virtualPages.get(p.hash);
+      });
+  } catch (e) {
+    console.error("materiał do nauki", e);
+    return [];
+  }
+}
+/** Przedmiot, klasa i język do nauki: z wybranego zapisanego materiału albo z bieżących ustawień. */
+function learnSettings() {
+  const m = matOfSource();
+  if (!m) return { subject: state.settings.subject || "", grade: state.settings.grade || "", lang: settingsLang() };
+  return { subject: m.subject || "", grade: m.grade || "", lang: settingsLang({ ...state.settings, lang: m.lang === "en" ? "en" : "pl" }) };
+}
+function defaultPlanTitle() {
+  const m = matOfSource();
+  if (m) return m.name;
+  const src = learnSources();
+  return [state.settings.subject, (src.selected[0] || src.fromTest[0] || { analysis: {} }).analysis.title].filter(Boolean).join(" – ");
+}
 
 function planTabHtml() {
   const list = myPlans().sort((a, b) => (a.finished === b.finished ? a.examDate.localeCompare(b.examDate) : a.finished ? 1 : -1));
@@ -716,7 +761,7 @@ function planTabHtml() {
       <h3>Nowy plan nauki</h3>
       <p class="muted">Wpisz, kiedy jest sprawdzian. Program codziennie przygotuje krótką kartkówkę z kolejnej części materiału (z naciskiem na wcześniejsze błędy), a dzień przed sprawdzianem – próbny sprawdzian z całości.</p>
       <div class="form-row"><div><label class="field-label" for="plan-date">Kiedy sprawdzian?</label><input type="date" id="plan-date" class="date" /></div>
-        <div><label class="field-label" for="plan-title">Nazwa</label><input type="text" id="plan-title" placeholder="np. Biologia – rośliny" value="${esc([state.settings.subject, (learnSources().selected[0] || learnSources().fromTest[0] || { analysis: {} }).analysis.title].filter(Boolean).join(" – "))}" /></div></div>
+        <div><label class="field-label" for="plan-title">Nazwa</label><input type="text" id="plan-title" placeholder="np. Biologia – rośliny" value="" /></div></div>
       <label class="field-label">Z jakiego materiału?</label>${sourcePicker("plan-src")}
       <div class="form-row"><div><label class="field-label">Zadań dziennie</label><div class="segmented" id="plan-per"><button data-v="5" class="active">5 · ok. 10 min</button><button data-v="8">8 · ok. 15 min</button></div></div>
         <div><label class="field-label">Fiszki</label><label class="check"><input type="checkbox" id="plan-cards" checked /> codziennie fiszki z tego materiału</label></div></div>
@@ -799,7 +844,11 @@ $("#learn-tabs").addEventListener("click", (e) => {
 });
 
 $("#learn-body").addEventListener("change", (e) => {
-  if (e.target.name === "plan-src" || e.target.name === "cards-src") planUi.source = e.target.value;
+  if (e.target.name === "plan-src" || e.target.name === "cards-src") {
+    planUi.source = e.target.value;
+    const pt = $("#plan-title");
+    if (pt && !planUi.titleTouched) pt.value = defaultPlanTitle();
+  }
 });
 $("#learn-body").addEventListener("input", (e) => {
   const row = e.target.closest("[data-cid]");
@@ -858,7 +907,7 @@ $("#learn-body").addEventListener("click", async (e) => {
 });
 
 async function createDeckFromForm() {
-  const pages = pickedPages();
+  const pages = await pickedPages();
   const count = +($("#cards-count .active")?.dataset.v || 15);
   planUi.busy = true;
   renderLearn();
@@ -876,9 +925,9 @@ async function createDeckFromForm() {
 
 async function createPlanFromForm() {
   const examDate = $("#plan-date").value;
-  const pages = pickedPages();
+  const pages = await pickedPages();
   if (!examDate) return toast("Wybierz datę sprawdzianu.", true);
-  if (!pages.length) return toast("Najpierw dodaj zdjęcia stron w Materiale (AI musi je przeczytać).", true);
+  if (!pages.length) return toast("Wybierz materiał z przeczytanymi stronami – zapisany materiał albo strony dodane na ekranie „Sprawdzian”.", true);
   const days = planDays(examDate, pages.map((p) => p.hash));
   if (!days) return toast("Data sprawdzianu musi być najwcześniej jutro.", true);
   const perDay = +($("#plan-per .active")?.dataset.v || 5);
@@ -896,8 +945,8 @@ async function createPlanFromForm() {
     const plan = {
       id: newId("pl"),
       title,
-      subject: state.settings.subject || "",
-      lang: settingsLang(),
+      subject: learnSettings().subject,
+      lang: learnSettings().lang,
       examDate,
       createdAt: new Date().toISOString(),
       profileId: prof.active || null,

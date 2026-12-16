@@ -206,11 +206,34 @@ function localBinarize(src) {
 
 const labelKey = (s) => String(s || "").toLowerCase().replace(/[^a-ząćęłńóśźż0-9]+/gi, "");
 
+// krótkie słowa bez treści – nie szukamy ich na rysunku
+const ANSWER_STOP = new Set("który która które którego której którym których jest oraz przez jako może mogą tego temu tych przy dzięki gdyż ponieważ bardzo także również jego były było była będzie został została zostało mają można tylko więc czyli albo nich niego niej między wśród około jeśli kiedy gdzie dlaczego jeszcze inne innych wszystkie każdy każda przykład przykłady takie taki więcej mniej rysunku rysunek obrazku obrazek".split(" "));
+/**
+ * Słowa z odpowiedzi do zadania (rdzenie: 5 pierwszych liter). Jeśli są napisane na rysunku,
+ * zasłaniamy je – uczeń nie może przeczytać odpowiedzi z obrazka.
+ */
+function answerStems(q) {
+  const f = fmtOf(q);
+  const short = (x) => (String(x || "").trim().split(/\s+/).length <= 4 ? [x] : []);
+  let src = [];
+  if (f === "abc") src = short((q.options || [])[q.correct]);
+  if (f === "gap") src = (q.items || []).map((i) => i.answer);
+  if (f === "match") src = [...(q.left || []), ...(q.right || [])].flatMap(short);
+  if (f === "open") src = [q.model_answer];
+  const words = String(src.join(" ")).toLowerCase().match(/[a-ząćęłńóśźż]{4,}/g) || [];
+  return [...new Set(words.filter((w) => !ANSWER_STOP.has(w)).map((w) => w.slice(0, 5)))];
+}
+const stemHit = (word, stems) => {
+  const w = String(word || "").toLowerCase().replace(/[^a-ząćęłńóśźż]+/g, "");
+  if (w.length < 4) return false;
+  return stems.some((st) => (st.length >= 5 ? w.slice(0, 5) === st : w.startsWith(st)));
+};
+
 /**
  * Wycina ilustrację wskazaną przez model i usuwa z brzegów wycinka napisy (podpis, opis obok),
  * żeby uczeń nie mógł przeczytać odpowiedzi z obrazka.
  */
-async function figureFromAnalysis(page, fig) {
+async function figureFromAnalysis(page, fig, stems = []) {
   const img = await loadImage(page.url);
   const W = page.width, H = page.height;
   const pad = Math.round(Math.max(W, H) * 0.008);
@@ -221,6 +244,7 @@ async function figureFromAnalysis(page, fig) {
     y1: Math.min(H, (fig.box.y1 / 1000) * H + pad),
   };
   const masks = [];
+  const missing = [];
   try {
     // OCR sprawdza obszar nieco większy niż wycinek (w pionie): podpis ucięty w połowie przez ramkę
     // byłby nieczytelny dla OCR, a jego górne połówki liter zostałyby na obrazku.
@@ -254,38 +278,64 @@ async function figureFromAnalysis(page, fig) {
       if (column(leftWords)) x0 = Math.min(cw * 0.35, Math.max(x0, ...leftWords.map((w) => w.b[2] + 4)));
       if (column(rightWords)) x1 = Math.max(cw * 0.65, Math.min(x1, ...rightWords.map((w) => w.b[0] - 4)));
       if (y1 - y0 >= ch * 0.4 && x1 - x0 >= cw * 0.4) box = { x0: box.x0 + x0, y0: box.y0 + y0, x1: box.x0 + x1, y1: box.y0 + y1 };
-      // napisy NA rysunku (etykiety wskazane przez AI) zasłaniamy białym polem – nie zdradzą odpowiedzi
+      // Napisy NA rysunku zasłaniamy białym polem – nie zdradzą odpowiedzi:
+      // etykiety wskazane przez AI oraz krótkie napisy ze słowami z odpowiedzi do tego zadania.
       const labels = (fig.labels || []).map(labelKey).filter((k) => k.length >= 3);
-      if (labels.length) {
+      if (labels.length || stems.length) {
         const pad = Math.round(Math.max(W, H) * 0.003);
         const found = new Set();
-        const collect = (data) => {
-          for (const l of data.paragraphs.flatMap((p) => p.lines)) {
+        let answerHits = 0;
+        // k – powiększenie obrazu podanego do OCR (współrzędne dzielimy z powrotem)
+        const collect = (data, k = 1) => {
+          for (const l0 of data.paragraphs.flatMap((p) => p.lines)) {
+            const l = { ...l0, bbox: l0.bbox.map((v) => v / k) };
             const key = labelKey(l.text);
-            const hit = key.length >= 3 && l.conf >= 40 ? labels.find((k) => key.includes(k) || k.includes(key)) : null;
-            if (!hit) continue;
+            if (key.length < 3 || l.conf < 40) continue;
+            const hit = labels.find((k) => key.includes(k) || k.includes(key));
+            const words = String(l.text).trim().split(/\s+/);
+            const byAnswer = !hit && words.length <= 4 && l.conf >= 50 && words.some((w) => stemHit(w, stems));
+            if (!hit && !byAnswer) continue;
             const m = { x0: scan.x0 + l.bbox[0] - pad, y0: scan.y0 + l.bbox[1] - pad, x1: scan.x0 + l.bbox[2] + pad, y1: scan.y0 + l.bbox[3] + pad };
             const cx = (m.x0 + m.x1) / 2, cy = (m.y0 + m.y1) / 2;
             if (cx > box.x0 && cx < box.x1 && cy > box.y0 && cy < box.y1 && !masks.some((o) => Math.abs(o.x0 - m.x0) < 6 && Math.abs(o.y0 - m.y0) < 6)) {
               masks.push(m);
-              found.add(hit);
+              if (hit) found.add(hit);
+              else answerHits++;
             }
           }
         };
         collect(res.data);
-        // napisy na kolorowym tle (np. biały tekst na brązowej glebie) – drugi przebieg po binaryzacji lokalnej
-        if (labels.some((k) => !found.has(k))) {
-          const bin = localBinarize(c);
-          const bblob = await new Promise((r) => bin.toBlob(r, "image/png"));
-          const res2 = await window.api.ocr(await bblob.arrayBuffer(), { sparse: true });
-          if (res2.ok) collect(res2.data);
+        const more = () => labels.some((k) => !found.has(k)) || (stems.length && !answerHits);
+        const ocrOf = async (cv) => window.api.ocr(await (await new Promise((r) => cv.toBlob(r, "image/png"))).arrayBuffer(), { sparse: true });
+        // Zwykły odczyt traktuje ilustrację jak obrazek i pomija etykiety – drugi przebieg w trybie
+        // „rozproszony tekst” (pojedyncze napisy), trzeci po binaryzacji lokalnej z powiększeniem:
+        // napisy jasne na ciemnym tle (np. biały tekst na brązowej glebie) i drobny druk.
+        if (more()) {
+          const r2 = await ocrOf(c);
+          if (r2.ok) collect(r2.data);
         }
+        if (more()) {
+          const k = Math.max(1, Math.min(2, 2400 / Math.max(c.width, c.height)));
+          let big = c;
+          if (k > 1.1) {
+            big = document.createElement("canvas");
+            big.width = Math.round(c.width * k);
+            big.height = Math.round(c.height * k);
+            const bx = big.getContext("2d");
+            bx.imageSmoothingQuality = "high";
+            bx.drawImage(c, 0, 0, big.width, big.height);
+          }
+          const r3 = await ocrOf(localBinarize(big));
+          if (r3.ok) collect(r3.data, big.width / c.width);
+        }
+        // etykiety, których OCR nie znalazł (np. pismo odręczne, drobny druk) – zostały widoczne; rodzic dostanie ostrzeżenie
+        missing.push(...(fig.labels || []).filter((x) => labelKey(x).length >= 3 && !found.has(labelKey(x))));
       }
     }
   } catch (e) {
     console.warn("OCR wycinka", e);
   }
-  return { id: newId("f"), pageId: page.id, box, masks, description: fig.shows || fig.caption || "", scale: 1, cropUrl: await cropFigure(page, box, masks) };
+  return { id: newId("f"), pageId: page.id, box, masks, missing: missing.slice(0, 8), description: fig.shows || fig.caption || "", scale: 1, cropUrl: await cropFigure(page, box, masks) };
 }
 
 // ================== biblioteka stron (czytanie przez model w tle) ==================
@@ -890,7 +940,8 @@ function buildMaterial(pages) {
   const per = Math.floor(budget / pages.length);
   const material = pages.map((p) => ({ title: p.analysis.title, text: (p.analysis.text || "").slice(0, Math.max(per, 1500)) }));
   const figures = [];
-  for (const p of pages) for (const f of p.analysis.figures || []) figures.push({ ...f, pageId: p.id });
+  // ćwiczenie już uzupełnione (np. odręcznie) zdradza odpowiedzi – takiego rysunku nie używamy
+  for (const p of pages) for (const f of p.analysis.figures || []) if (!f.filled) figures.push({ ...f, pageId: p.id });
   return { material, figures };
 }
 
@@ -971,7 +1022,7 @@ async function taskToQuestion(t, figures) {
   const fig = Number.isInteger(t.figure) && t.figure >= 0 ? figures[t.figure] : null;
   if (fig) {
     const page = state.pages.find((p) => p.id === fig.pageId);
-    if (page) q.figures.push(await figureFromAnalysis(page, fig));
+    if (page) q.figures.push(await figureFromAnalysis(page, fig, answerStems(q)));
   }
   return q;
 }
@@ -1398,6 +1449,16 @@ function renderKeyItem(q, i) {
     </div>`;
 }
 
+/** Informacja pod rysunkiem (tylko na ekranie): zasłonięte napisy albo ostrzeżenie, że odpowiedź może być widoczna. */
+function figNote(fg) {
+  const miss = (fg.missing || []).filter(Boolean);
+  const n = (fg.masks || []).length;
+  if (miss.length)
+    return `<div class="fig-note warn no-print"><svg class="ico"><use href="#i-alert"/></svg><span><b>Na rysunku może być widoczna odpowiedź</b> – program nie zasłonił napisów: ${miss.map((x) => `„${esc(x)}”`).join(", ")}.</span><button class="btn small" data-act="fig-mask">Zasłoń napisy</button><button class="btn ghost small" data-act="fig-ok" title="Rysunek jest w porządku">Rysunek jest dobry</button></div>`;
+  if (n) return `<div class="fig-note no-print"><svg class="ico"><use href="#i-eye-off"/></svg><span>Zasłonięte napisy: ${n}</span><button class="btn ghost small" data-act="fig-mask">Popraw</button></div>`;
+  return "";
+}
+
 function renderQuestion(q, i) {
   const f = fmtOf(q);
   const figs = (q.figures || [])
@@ -1405,8 +1466,10 @@ function renderQuestion(q, i) {
       (fg) => `
       <div class="fig" data-fid="${fg.id}" style="width:${figureWidthMm(fg).toFixed(1)}mm">
         <img src="${fg.cropUrl}" alt="${esc(fg.description)}" style="max-height:${figureMaxHeightMm(fg)}mm; width:100%; object-fit:contain" />
+        ${figNote(fg)}
         <div class="tools">
           <button data-act="fig-crop" title="Zmień wycinek"><svg class="ico"><use href="#i-crop"/></svg>Kadruj</button>
+          <button data-act="fig-mask" title="Zasłoń napisy, które zdradzają odpowiedź"><svg class="ico"><use href="#i-eye-off"/></svg>Zasłoń</button>
           <button data-act="fig-smaller" class="sq" title="Zmniejsz"><svg class="ico"><use href="#i-minus"/></svg></button>
           <button data-act="fig-bigger" class="sq" title="Powiększ"><svg class="ico"><use href="#i-plus"/></svg></button>
           <button data-act="fig-remove" class="danger sq" title="Usuń grafikę"><svg class="ico"><use href="#i-trash"/></svg></button>
@@ -1569,12 +1632,16 @@ document.querySelector(".sheets").addEventListener("click", async (e) => {
       q.figures.push({ id: newId("f"), description: "", scale: 1, ...result });
       break;
     }
-    case "fig-crop": {
-      const result = await openCropper(fig);
+    case "fig-crop":
+    case "fig-mask": {
+      const result = await openCropper(fig, act === "fig-mask" ? "mask" : "crop");
       if (!result) return;
       Object.assign(fig, result);
       break;
     }
+    case "fig-ok":
+      fig.missing = [];
+      break;
     case "fig-smaller":
       fig.scale = Math.max(0.4, +(fig.scale - 0.15).toFixed(2));
       break;
@@ -1989,16 +2056,32 @@ $("#btn-open").addEventListener("click", async () => {
 
 // ================== kadrowanie ==================
 let cropResolve = null;
-const crop = { pageId: null, box: null, dragStart: null };
+// mode: „crop” – prostokąt z rysunkiem, „mask” – białe prostokąty zasłaniające napisy (kliknięcie usuwa)
+const crop = { pageId: null, box: null, dragStart: null, mode: "crop", masks: [], draft: null, masksTouched: false };
 
-function openCropper(fig) {
-  const page = (fig && state.pages.find((p) => p.id === fig.pageId)) || state.pages[0];
+const CROP_HINT = {
+  crop: "Zaznacz myszką prostokąt z grafiką.",
+  mask: "Zaznacz myszką napis, który zdradza odpowiedź – zostanie zasłonięty. Kliknij zasłonięcie, aby je usunąć.",
+};
+function setCropMode(mode) {
+  crop.mode = mode;
+  document.querySelectorAll("#crop-mode [data-cmode]").forEach((b) => b.classList.toggle("active", b.dataset.cmode === mode));
+  $("#crop-stage").classList.toggle("masking", mode === "mask");
+  $("#crop-hint").textContent = CROP_HINT[mode];
+}
+
+function openCropper(fig, mode = "crop") {
+  const page = (fig && state.pages.find((p) => p.id === fig.pageId)) || (!fig || !fig.pageId ? state.pages[0] : null);
   if (!page) {
-    toast("Strona, z której pochodzi grafika, została usunięta.", true);
+    toast(fig ? "Nie ma zdjęcia strony, z której pochodzi ten rysunek – otwórz sprawdzian razem ze stronami albo dodaj je w „Materiał i ustawienia”." : "Strona, z której pochodzi grafika, została usunięta.", true);
     return Promise.resolve(null);
   }
   crop.pageId = page.id;
   crop.box = fig && fig.pageId === page.id ? { ...fig.box } : null;
+  crop.masks = fig && fig.pageId === page.id ? (fig.masks || []).map((m) => ({ ...m })) : [];
+  crop.masksTouched = false;
+  crop.draft = null;
+  setCropMode(fig && crop.box ? mode : "crop");
   $("#crop-pages").innerHTML = state.pages
     .map((p, i) => `<img src="${p.url}" data-id="${p.id}" title="Strona ${i + 1}" class="${p.id === page.id ? "active" : ""}" />`)
     .join("");
@@ -2025,13 +2108,12 @@ function cropScale() {
 
 function drawCropRect() {
   const r = $("#crop-rect");
-  if (!crop.box) return r.classList.add("hidden");
   const s = cropScale();
+  const css = (b) => `left:${b.x0 * s}px;top:${b.y0 * s}px;width:${(b.x1 - b.x0) * s}px;height:${(b.y1 - b.y0) * s}px`;
+  $("#crop-masks").innerHTML = crop.masks.map((m, i) => `<div class="crop-mask" data-mi="${i}" title="Kliknij, aby odsłonić" style="${css(m)}"></div>`).join("") + (crop.draft ? `<div class="crop-mask draft" style="${css(crop.draft)}"></div>` : "");
+  if (!crop.box) return r.classList.add("hidden");
   r.classList.remove("hidden");
-  r.style.left = crop.box.x0 * s + "px";
-  r.style.top = crop.box.y0 * s + "px";
-  r.style.width = (crop.box.x1 - crop.box.x0) * s + "px";
-  r.style.height = (crop.box.y1 - crop.box.y0) * s + "px";
+  r.style.cssText = css(crop.box);
 }
 
 $("#crop-pages").addEventListener("click", (e) => {
@@ -2039,6 +2121,8 @@ $("#crop-pages").addEventListener("click", (e) => {
   const page = state.pages.find((p) => p.id === id);
   if (!page || page.id === crop.pageId) return;
   crop.box = null;
+  crop.masks = [];
+  setCropMode("crop");
   showCropPage(page);
 });
 
@@ -2053,18 +2137,47 @@ function stagePoint(e) {
 
 $("#crop-stage").addEventListener("mousedown", (e) => {
   e.preventDefault();
+  if (crop.mode === "mask") {
+    const old = e.target.closest(".crop-mask[data-mi]");
+    if (old) {
+      crop.masks.splice(+old.dataset.mi, 1); // kliknięcie zasłonięcia – odsłania napis
+      crop.masksTouched = true;
+      return drawCropRect();
+    }
+  }
   crop.dragStart = stagePoint(e);
-  crop.box = { x0: crop.dragStart.x, y0: crop.dragStart.y, x1: crop.dragStart.x, y1: crop.dragStart.y };
+  const b = { x0: crop.dragStart.x, y0: crop.dragStart.y, x1: crop.dragStart.x, y1: crop.dragStart.y };
+  if (crop.mode === "mask") crop.draft = b;
+  else crop.box = b;
   drawCropRect();
 });
 window.addEventListener("mousemove", (e) => {
   if (!crop.dragStart) return;
   const p = stagePoint(e);
   const a = crop.dragStart;
-  crop.box = { x0: Math.min(a.x, p.x), y0: Math.min(a.y, p.y), x1: Math.max(a.x, p.x), y1: Math.max(a.y, p.y) };
+  const b = { x0: Math.min(a.x, p.x), y0: Math.min(a.y, p.y), x1: Math.max(a.x, p.x), y1: Math.max(a.y, p.y) };
+  if (crop.mode === "mask") crop.draft = b;
+  else crop.box = b;
   drawCropRect();
 });
-window.addEventListener("mouseup", () => (crop.dragStart = null));
+window.addEventListener("mouseup", () => {
+  if (crop.dragStart && crop.mode === "mask" && crop.draft) {
+    const d = crop.draft;
+    if (d.x1 - d.x0 >= 6 && d.y1 - d.y0 >= 6) {
+      crop.masks.push(d);
+      crop.masksTouched = true;
+    }
+    crop.draft = null;
+    drawCropRect();
+  }
+  crop.dragStart = null;
+});
+$("#crop-mode").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cmode]");
+  if (!b) return;
+  if (b.dataset.cmode === "mask" && !crop.box) return toast("Najpierw zaznacz prostokąt z grafiką (Kadr).", true);
+  setCropMode(b.dataset.cmode);
+});
 window.addEventListener("resize", () => !$("#modal-crop").classList.contains("hidden") && drawCropRect());
 
 function closeCropper(result) {
@@ -2078,7 +2191,11 @@ $("#btn-crop-save").addEventListener("click", async () => {
   const b = crop.box;
   if (!b || b.x1 - b.x0 < 10 || b.y1 - b.y0 < 10) return toast("Zaznacz myszką prostokąt z grafiką.", true);
   const page = state.pages.find((p) => p.id === crop.pageId);
-  closeCropper({ pageId: page.id, box: { ...b }, cropUrl: await cropFigure(page, b, 0) });
+  // zasłonięcia zostają przy zmianie kadru (dawniej znikały i odsłaniały odpowiedzi); liczą się tylko te w kadrze
+  const masks = crop.masks.filter((m) => m.x1 > b.x0 && m.x0 < b.x1 && m.y1 > b.y0 && m.y0 < b.y1);
+  const result = { pageId: page.id, box: { ...b }, masks, cropUrl: await cropFigure(page, b, masks) };
+  if (crop.masksTouched) result.missing = []; // rodzic sam sprawdził napisy
+  closeCropper(result);
 });
 
 document.addEventListener("keydown", (e) => {

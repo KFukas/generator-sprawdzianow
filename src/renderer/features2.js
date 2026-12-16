@@ -193,7 +193,12 @@ setInterval(() => {
 }, 1000);
 
 // ================== rozwiązywanie na tablecie / telefonie ==================
-let share = null; // { test, group, url, kind: "test"|"quiz", audience: "single"|"class" }
+let share = null; // { test, snap, group, url, kind: "test"|"quiz", audience: "single"|"class" }
+// adres i numer sprawdzianu dla tabletu – te same przy ponownym udostępnieniu tego samego sprawdzianu
+// (tablet z otwartą stroną nie traci odpowiedzi, gdy rodzic zatrzyma i wznowi udostępnianie,
+// także po ponownym otwarciu sprawdzianu z Biblioteki – kluczem jest numer w Bibliotece)
+const shareMemo = new Map();
+const shareMemoKey = (t) => t.libId || t;
 let tabletKind = "test";
 
 /** Sprawdzian dla tabletu – BEZ poprawnych odpowiedzi. */
@@ -235,14 +240,27 @@ function setTabletStatus(html) {
 async function startShare(kind, audience) {
   const t = state.test;
   const base = { requireName: audience === "class", defaultName: audience === "class" ? "" : (typeof profileName === "function" ? profileName() : "") || state.solve.name || "" };
+  const memoKey = `${kind}:${t.group || ""}`;
+  const memo = audience === "single" ? (shareMemo.get(shareMemoKey(t)) || {})[memoKey] : null;
   let payload;
   if (kind === "quiz") {
     const items = buildQuizItems(t);
     if (items.length < 3) return { ok: false, error: "Quiz potrzebuje co najmniej 3 pytań zamkniętych (ABC, prawda/fałsz, dopasowanie lub luki)." };
     payload = { test: { id: newId("r"), mode: "quiz", title: t.title + (t.groups ? ` – grupa ${t.group}` : ""), subject: t.subject || state.settings.subject || "", items: items.map(publicQuizItem), ...base }, key: items };
-  } else payload = { test: { ...studentTest(t), ...base } };
+  } else {
+    payload = { test: { ...studentTest(t), ...base } };
+    // ten sam numer – tablet zachowa wpisane odpowiedzi po odświeżeniu strony; po oddaniu odpowiedzi
+    // kolejne udostępnienie to czysty sprawdzian (np. dla rodzeństwa na tym samym tablecie)
+    if (memo && !memo.used) payload.test.id = memo.id;
+  }
+  if (memo) payload.token = memo.token;
   const res = await window.api.remoteStart(payload);
-  if (res.ok) share = { test: t, group: t.group || null, url: res.url, kind, audience, items: payload.key || null };
+  if (res.ok) {
+    // migawka: sprawdzian i grupa w chwili udostępnienia – odpowiedzi sprawdzamy według niej,
+    // nawet gdy w programie otwarto w międzyczasie inny sprawdzian
+    share = { test: t, snap: { ...t, questions: t.questions, group: t.group }, group: t.group || null, url: res.url, kind, audience, items: payload.key || null, memoKey };
+    if (audience === "single" && res.token) shareMemo.set(shareMemoKey(t), { ...(shareMemo.get(shareMemoKey(t)) || {}), [memoKey]: { id: payload.test.id, token: res.token, used: false } });
+  }
   renderShareChip();
   return res;
 }
@@ -336,42 +354,45 @@ window.api.onRemoteSubmission(async (sub) => {
   try {
     // quiz-gra i tryb klasy – obsługa w features4.js
     if (share && (share.kind === "quiz" || share.audience === "class") && typeof onShareSubmission === "function") return window.api.remoteResult(sub.id, await onShareSubmission(sub));
-    if (!share || state.test !== share.test) {
-      toast("Przyszły odpowiedzi z tabletu, ale ten sprawdzian nie jest już otwarty w programie.", true);
-      return window.api.remoteResult(sub.id, { error: "closed" });
-    }
-    if (state.test.groups && share.group && state.test.group !== share.group) switchGroup(share.group);
+    if (!share) return window.api.remoteResult(sub.id, { error: "closed" });
+    // Odpowiedzi sprawdzamy według sprawdzianu, który był udostępniony – niezależnie od tego,
+    // co jest teraz otwarte w programie. Wynik zawsze trafia do historii.
+    const st = share.snap || share.test;
     const now = Date.now();
-    state.solve = {
-      answers: sanitizeAnswers(sub.answers || {}),
-      openPoints: {},
-      aiGrades: {},
-      finished: true,
-      revealed: false,
-      name: sub.name || "",
-      historyId: null,
-      startedAt: now - Math.max(0, sub.seconds || 0) * 1000,
-      finishedAt: now,
-      timerStartedAt: now - Math.max(0, sub.seconds || 0) * 1000,
-      timeUp: Boolean(sub.timeUp),
-      remote: true,
-    };
-    await recordHistory();
+    const sec = Math.max(0, sub.seconds || 0) * 1000;
+    const s = { answers: sanitizeAnswers(sub.answers || {}, st), openPoints: {}, aiGrades: {}, finished: true, revealed: false, name: sub.name || "", historyId: null, startedAt: now - sec, finishedAt: now, timerStartedAt: now - sec, timeUp: Boolean(sub.timeUp), remote: true };
     const marks = {};
-    for (const q of state.test.questions) {
-      const r = solveScore(q);
+    for (const q of st.questions) {
+      const r = solveScore(q, s);
       marks[q.id] = r.auto ? { score: r.score, max: q.points } : null;
     }
-    const tot = solveTotals();
+    const tot = solveTotals(s, st);
+    // pokazujemy wynik od razu, jeśli ten sprawdzian jest otwarty, a na komputerze nikt akurat nie rozwiązuje
+    const localBusy = state.solve && !state.solve.finished && !state.solve.remote && Object.keys(state.solve.answers || {}).length > 0;
+    const show = state.test === share.test && !localBusy;
+    if (show) {
+      if (state.test.groups && share.group && state.test.group !== share.group) switchGroup(share.group);
+      state.solve = s;
+      await recordHistory();
+    } else {
+      const entry = historyEntry(st, s);
+      await window.api.historySave(entry);
+      if (typeof afterHistory === "function") await afterHistory(entry, share.test, s);
+    }
     await window.api.remoteResult(sub.id, { closed: tot.closed, closedMax: tot.closedMax, openMax: tot.openMax, grade: tot.openGraded ? gradeFor(tot.total, tot.max) : "", marks });
-    state.view = "solve";
-    state.keyUnlocked = false;
-    renderPreview();
-    syncUi();
-    $(".main").scrollTop = $(".main").scrollHeight;
+    const memo = (shareMemo.get(shareMemoKey(share.test)) || {})[share.memoKey];
+    if (memo) memo.used = true;
     const who = sub.name ? sub.name : "Uczeń";
-    setTabletStatus(`<span class="ok-dot"></span> <b>${esc(who)}</b> przesłał(a) odpowiedzi: ${String(tot.closed).replace(".", ",")} / ${tot.closedMax} pkt za zadania zamknięte${tot.openMax ? " + zadania otwarte do oceny" : ""}.`);
-    toast(`${who}: odpowiedzi z tabletu – ${String(tot.closed).replace(".", ",")} / ${tot.closedMax} pkt za zadania zamknięte.${tot.openMax ? " Oceń zadania otwarte." : ""}`, false, 9000);
+    const pts = `${String(tot.closed).replace(".", ",")} / ${tot.closedMax} pkt za zadania zamknięte`;
+    setTabletStatus(`<span class="ok-dot"></span> <b>${esc(who)}</b> przesłał(a) odpowiedzi: ${pts}${tot.openMax ? " + zadania otwarte do oceny" : ""}.`);
+    if (show) {
+      state.view = "solve";
+      state.keyUnlocked = false;
+      renderPreview();
+      syncUi();
+      $(".main").scrollTop = $(".main").scrollHeight;
+      toast(`${who}: odpowiedzi z tabletu – ${pts}.${tot.openMax ? " Oceń zadania otwarte." : ""}`, false, 9000);
+    } else toast(`${who}: odpowiedzi z tabletu (${pts}) zapisane w Historii wyników – „${st.title}”.`, false, 10000);
   } catch (e) {
     console.error(e);
     window.api.remoteResult(sub.id, { error: "internal" });

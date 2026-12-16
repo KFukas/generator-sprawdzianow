@@ -176,8 +176,9 @@ const PAGE_SCHEMA = {
           caption: { type: "string" },
           shows: { type: "string" },
           labels: { type: "array", items: { type: "string" } },
+          filled: { type: "boolean" },
         },
-        required: ["bbox_2d", "caption", "shows", "labels"],
+        required: ["bbox_2d", "caption", "shows", "labels", "filled"],
       },
     },
   },
@@ -191,7 +192,8 @@ const PAGE_PROMPT = `To jest zdjęcie strony (lub rozkładówki) z polskiego pod
    - bbox_2d: [x1, y1, x2, y2] we współrzędnych 0–1000 względem całego zdjęcia. Ramka ma obejmować SAM obrazek, BEZ podpisu i bez tekstu obok,
    - caption: podpis lub opis wydrukowany przy ilustracji (pusty, jeśli brak),
    - shows: krótko, co przedstawia ilustracja,
-   - labels: napisy umieszczone NA ilustracji (etykiety), pusta lista, jeśli brak.
+   - labels: napisy umieszczone NA ilustracji (etykiety, także wpisane odręcznie), pusta lista, jeśli brak,
+   - filled: true, jeśli ilustracja to ćwiczenie już uzupełnione (odręczne wpisy, zaznaczenia), inaczej false.
 Odpowiedz w JSON.`;
 
 async function readPage({ imageB64, signal, onProgress }) {

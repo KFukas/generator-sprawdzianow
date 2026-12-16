@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, safeStorage, nativeTheme, session } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, safeStorage, nativeTheme, session, powerSaveBlocker } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
@@ -163,6 +163,16 @@ ipcMain.handle("app:version", () => app.getVersion());
 
 // ================== rozwiązywanie na tablecie (sieć domowa + kod QR) ==================
 const pendingSubmits = new Map();
+// Komputer nie może zasnąć, gdy tablet rozwiązuje sprawdzian: uśpiony laptop (Windows usypia go
+// po kilkunastu minutach bez ruchu myszki) nie odbierze odpowiedzi i tablet pokaże błąd wysyłania.
+let awakeId = null;
+function keepAwake(on) {
+  if (on && awakeId == null) awakeId = powerSaveBlocker.start("prevent-app-suspension");
+  if (!on && awakeId != null) {
+    if (powerSaveBlocker.isStarted(awakeId)) powerSaveBlocker.stop(awakeId);
+    awakeId = null;
+  }
+}
 remote.setHandlers(
   (payload) =>
     new Promise((resolve, reject) => {
@@ -171,7 +181,10 @@ remote.setHandlers(
       pendingSubmits.set(id, (result) => (clearTimeout(timer), pendingSubmits.delete(id), resolve(result)));
       send("remote:submission", { id, ...payload });
     }),
-  (event) => send("remote:event", event)
+  (event) => {
+    if (event.type === "stopped") keepAwake(false);
+    send("remote:event", event);
+  }
 );
 ipcMain.handle("remote:result", (_e, { id, result }) => {
   const done = pendingSubmits.get(id);
@@ -180,9 +193,10 @@ ipcMain.handle("remote:result", (_e, { id, result }) => {
 });
 ipcMain.handle("remote:start", async (_e, payload) => {
   try {
-    const { url, others } = await remote.start(payload && payload.test ? payload.test : payload, payload && payload.key);
+    const { url, others, token } = await remote.start(payload && payload.test ? payload.test : payload, payload && payload.key, { token: payload && payload.token });
+    keepAwake(true);
     const qr = await require("qrcode").toDataURL(url, { margin: 1, width: 360, errorCorrectionLevel: "M", color: { dark: "#0f172a", light: "#ffffff" } });
-    return { ok: true, url, others, qr };
+    return { ok: true, url, others, qr, token };
   } catch (err) {
     console.error(err);
     return { ok: false, error: String(err.message || err) };

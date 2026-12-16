@@ -71,6 +71,10 @@
   .say svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
   .say.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   .hint { margin-top: 10px; font-size: 14px; color: var(--muted); }
+  .sendfail { position: fixed; left: 12px; right: 12px; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 20; max-width: 640px; margin: 0 auto; padding: 14px 16px; border: 2px solid var(--warn); border-radius: 16px; background: var(--warn-soft); color: var(--ink); box-shadow: 0 8px 30px rgba(15, 23, 42, .15); }
+  .sendfail b { display: block; font-size: 18px; color: var(--warn); }
+  .sendfail p { margin: 6px 0; font-size: 15px; }
+  .sendfail .small { color: var(--ink-2); font-size: 14px; }
 </style>
 </head>
 <body>
@@ -313,26 +317,67 @@ function resultCard() {
     h("p", { class: "muted" }, r.openMax ? "To wynik zadań zamkniętych. Zadania otwarte (" + r.openMax + " pkt) oceni " + (T.requireName ? "nauczyciel." : "rodzic.") : r.grade ? "Ocena: " + r.grade : ""));
 }
 
-async function submit(timeUp) {
-  if (S.submitted) return;
-  if (!timeUp && T.requireName && !String(S.name || "").trim()) return alert("Wpisz swoje imię na górze strony.");
-  const empty = T.questions.length - answeredCount();
-  if (!timeUp && empty && !confirm("Bez odpowiedzi: " + empty + " " + plural(empty, "zadanie", "zadania", "zadań") + ". Wysłać mimo to?")) return;
+// ---- wysyłanie odpowiedzi: przy kłopocie z połączeniem odpowiedzi zostają na tablecie, a wysyłka ponawia się sama ----
+let sending = false, retryTimer = 0, retryN = 0;
+const FAIL_TEXT = {
+  network: "Tablet nie może połączyć się z programem na komputerze. Sprawdź, czy komputer nie przeszedł w uśpienie (porusz myszką), czy program jest włączony i udostępnia ten sprawdzian oraz czy tablet jest w tej samej sieci Wi-Fi.",
+  stopped: "Udostępnianie jest zatrzymane w programie na komputerze. Poproś rodzica, żeby znów udostępnił ten sprawdzian na tablecie (Rozwiąż inaczej → Na tablecie).",
+};
+function showSendFail(code, msg) {
+  let el = document.getElementById("sendfail");
+  if (!el) { el = h("div", { class: "sendfail", id: "sendfail", role: "alert" }); document.body.append(el); }
+  el.replaceChildren(
+    h("b", {}, "Odpowiedzi jeszcze nie są wysłane"),
+    h("p", {}, FAIL_TEXT[code] || msg || "Program na komputerze nie przyjął odpowiedzi."),
+    h("p", { class: "small" }, "Odpowiedzi są zapisane na tym tablecie i wyślą się same, gdy połączenie wróci. Możesz też nacisnąć „Wyślij ponownie”."));
+}
+function hideSendFail() { const el = document.getElementById("sendfail"); if (el) el.remove(); }
+
+async function submit(timeUp, retry) {
+  if (S.submitted || sending) return;
+  if (!retry && !timeUp && S.finishSec == null) {
+    if (T.requireName && !String(S.name || "").trim()) return alert("Wpisz swoje imię na górze strony.");
+    const empty = T.questions.length - answeredCount();
+    if (empty && !confirm("Bez odpowiedzi: " + empty + " " + plural(empty, "zadanie", "zadania", "zadań") + ". Wysłać mimo to?")) return;
+  }
+  // czas rozwiązywania liczy się do pierwszego „Zakończ”, nie do udanej wysyłki
+  if (S.finishSec == null) S.finishSec = Math.round((Date.now() - S.startedAt) / 1000);
+  if (timeUp) S.pendingTimeUp = true;
+  save();
+  clearTimeout(retryTimer);
+  sending = true;
   const btn = document.getElementById("send");
   if (btn) { btn.disabled = true; btn.textContent = "Wysyłam…"; }
+  let code = "", msg = "";
+  // uśpiony komputer nie odrzuca połączenia, tylko milczy – po 12 s uznajemy próbę za nieudaną
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  const limit = ctl ? setTimeout(() => ctl.abort(), 12000) : 0;
   try {
-    const res = await fetch("submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ c: CID, name: S.name, answers: S.answers, seconds: Math.round((Date.now() - S.startedAt) / 1000), timeUp }) });
-    const j = await res.json();
-    if (!j.ok) throw new Error(j.error || "błąd");
-    S.submitted = Object.assign({ timeUp }, j.result || { closed: 0, closedMax: 0, openMax: 0, marks: {} });
-    save();
-    render();
-    scrollTo(0, 0);
+    const res = await fetch("submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ c: CID, name: S.name, answers: S.answers, seconds: S.finishSec, timeUp: Boolean(S.pendingTimeUp) }), signal: ctl ? ctl.signal : undefined });
+    let j = null;
+    try { j = await res.json(); } catch (e) { code = res.status === 404 ? "stopped" : "network"; }
+    if (j && j.ok) {
+      S.submitted = Object.assign({ timeUp: Boolean(S.pendingTimeUp) }, j.result || { closed: 0, closedMax: 0, openMax: 0, marks: {} });
+      sending = false;
+      retryN = 0;
+      save();
+      hideSendFail();
+      render();
+      scrollTo(0, 0);
+      return;
+    }
+    if (j) { code = j.code || "error"; msg = j.error || ""; }
   } catch (e) {
-    if (btn) { btn.disabled = false; btn.textContent = "Zakończ i wyślij"; }
-    alert("Nie udało się wysłać odpowiedzi. Sprawdź, czy tablet jest w tej samej sieci Wi-Fi co komputer, i spróbuj ponownie.");
+    code = "network";
   }
+  clearTimeout(limit);
+  sending = false;
+  if (btn) { btn.disabled = false; btn.textContent = "Wyślij ponownie"; }
+  showSendFail(code, msg);
+  retryN++;
+  if (retryN < 300) retryTimer = setTimeout(() => submit(S.pendingTimeUp, true), Math.min(30000, 3000 + retryN * 2000));
 }
+window.addEventListener("online", () => { if (S.finishSec != null && !S.submitted) submit(S.pendingTimeUp, true); });
 
 function startQuiz() {
   let game = null;
@@ -375,6 +420,7 @@ fetch("test.json").then((r) => { if (!r.ok) throw new Error(); return r.json(); 
   if (S.testId !== t.id) S = { name: S.name || t.defaultName || "", answers: {}, startedAt: 0, submitted: null, testId: t.id };
   if (t.mode === "quiz") return startQuiz();
   render();
+  if (S.finishSec != null && !S.submitted) submit(S.pendingTimeUp, true); // wysyłka przerwana wcześniej – kończymy ją
 }).catch(() => {
   app.replaceChildren(h("div", { class: "center" }, h("div", { class: "card" }, h("h2", {}, "Nie można wczytać sprawdzianu"), h("p", { class: "muted" }, "Udostępnianie zostało zatrzymane albo kod QR jest nieaktualny. Poproś rodzica o nowy kod."))));
 });

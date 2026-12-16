@@ -154,19 +154,45 @@ function showClassView() {
   if (klasa.test) renderClass();
   else renderClassIdle();
 }
-function renderClassIdle() {
-  const t = state.test;
-  const ok = Boolean(t && t.questions && t.questions.length);
+// sprawdzian dla klasy: otwarty albo dowolny z Biblioteki (bez przechodzenia do sekcji „Sprawdzian”)
+let classPick = "";
+async function renderClassIdle() {
   $("#class-idle").classList.remove("hidden");
   $("#class-live").classList.add("hidden");
   document.querySelectorAll("#class-kind button").forEach((b) => b.classList.toggle("active", b.dataset.kind === classIdleKind));
   $("#class-sub").textContent = "Wszyscy uczniowie skanują jeden kod QR i rozwiązują na swoich tabletach. Wyniki widzisz tutaj na bieżąco.";
+  if (!lib.list.length) {
+    try {
+      lib.list = (await window.api.testsList()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    } catch {}
+  }
+  const t = state.test;
+  const open = t && t.questions && t.questions.length ? t : null;
+  const list = lib.list.filter((x) => x.origin === "main" || (open && x.id === open.libId));
+  if (!classPick || (classPick !== "open" && !list.some((x) => x.id === classPick))) classPick = open ? "open" : list[0] ? list[0].id : "";
+  if (open && open.libId && classPick === open.libId) classPick = "open";
+  const opts = [];
+  if (open) opts.push(`<option value="open" ${classPick === "open" ? "selected" : ""}>${esc(open.title)}${open.groups ? ` (grupa ${esc(open.group)})` : ""} – otwarty teraz</option>`);
+  for (const x of list) if (!open || x.id !== open.libId) opts.push(`<option value="${esc(x.id)}" ${classPick === x.id ? "selected" : ""}>${esc(x.title)}${x.subject ? ` · ${esc(x.subject)}` : ""}</option>`);
+  $("#class-test").innerHTML = opts.join("") || `<option value="">Brak sprawdzianów – najpierw utwórz sprawdzian</option>`;
+  $("#class-test").disabled = !opts.length;
+  const ok = Boolean(opts.length && classPick);
   $("#class-idle-text").innerHTML = ok
-    ? `Uczniowie dostaną: <b>${esc(t.title)}</b>${t.groups ? ` (grupa ${esc(t.group)})` : ""} – ${classIdleKind === "quiz" ? "jako quiz-grę z rankingiem na żywo" : "jako sprawdzian do rozwiązania"}. Tablety muszą być w tej samej sieci Wi-Fi co komputer.`
-    : "Najpierw przygotuj sprawdzian (sekcja Sprawdzian) – potem uruchom go tutaj dla całej klasy.";
+    ? `Uczniowie dostaną wybrany sprawdzian ${classIdleKind === "quiz" ? "jako quiz-grę z rankingiem na żywo" : "do rozwiązania"}. Tablety muszą być w tej samej sieci Wi-Fi co komputer.`
+    : "Nie ma jeszcze żadnego sprawdzianu. Utwórz go w sekcji „Sprawdzian” – potem uruchomisz go tutaj dla całej klasy.";
   $("#btn-class-start").disabled = !ok;
 }
-$("#btn-class-start").addEventListener("click", () => openClass(classIdleKind));
+$("#class-test").addEventListener("change", (e) => {
+  classPick = e.target.value;
+});
+$("#btn-class-start").addEventListener("click", async () => {
+  if (classPick && classPick !== "open") {
+    await openFromLibrary(classPick); // wczytuje wybrany sprawdzian z Biblioteki
+    if (!state.test || state.test.libId !== classPick) return;
+    classPick = "open";
+  }
+  openClass(classIdleKind);
+});
 
 async function openClass(kind = "test", reopen = false) {
   const t = state.test;
@@ -213,7 +239,7 @@ function renderClass() {
     : live
       ? `<span class="ok-dot"></span> Urządzenia: <b>${k.devices.size}</b> · uczniowie: <b>${k.students.length}</b> · ${k.kind === "quiz" ? "skończyli" : "oddali"}: <b>${done.length}</b>`
       : k.url
-        ? `Sesja zatrzymana – wyniki zostają poniżej i w historii. <button class="btn" data-cl="restart">Nowa sesja</button>`
+        ? `Sesja zatrzymana – wyniki zostają poniżej i w historii. <button class="btn" data-cl="restart">Nowa sesja z tym sprawdzianem</button> <button class="btn" data-cl="pick">Wybierz inny sprawdzian</button>`
         : "";
   $("#class-others").innerHTML = live && k.others.length ? `Inne adresy: ${k.others.map((u) => `<code>${esc(u)}</code>`).join(" ")}` : "";
   $("#btn-class-stop").disabled = !live;
@@ -454,7 +480,16 @@ $("#dlg-class").addEventListener("click", async (e) => {
   if (kb && kb.dataset.kind !== klasa.kind) return openClass(kb.dataset.kind);
   const b = e.target.closest("[data-cl]");
   if (b && b.dataset.cl === "review") return reviewStudent(+b.dataset.i);
-  if (b && b.dataset.cl === "restart") return openClass(klasa.kind);
+  if (b && b.dataset.cl === "restart") {
+    // ten sam sprawdzian co w zakończonej sesji – także gdy w programie otwarto w międzyczasie inny
+    if (klasa.test && state.test !== klasa.test && klasa.test.libId) await openFromLibrary(klasa.test.libId);
+    return openClass(klasa.kind);
+  }
+  if (b && b.dataset.cl === "pick" && !classLive()) {
+    classIdleKind = klasa.kind;
+    klasa.test = null; // wyniki zakończonej sesji są w Historii wyników
+    return renderClassIdle();
+  }
 });
 $("#btn-class-stop").addEventListener("click", async () => {
   await stopShare();
